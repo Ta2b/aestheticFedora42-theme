@@ -62,12 +62,14 @@ class Bubble {
     constructor(taskbar, distance) { this.taskbar = taskbar; this.distance = distance; this.present = false; this.a = null; }
     put(task, content, l, h) {
         const {taskbar} = this, {b, dock, state} = taskbar, fresh = !this.a;
-        if (fresh) { this.a = canvas({style_class: 'bubble', reactive: true, track_hover: true, opacity: 0}); this.a.connect('notify::hover', () => this.inside(this.a.hover)); b.root.add_child(this.a); }
+        if (fresh) { const f = this.a = canvas({style_class: 'bubble', reactive: true, track_hover: true, opacity: 0}); f.connect('notify::hover', () => { if (this.a === f) this.inside(f.hover); }); b.root.add_child(f); }
         const a = this.a; a.destroy_all_children(); a.add_child(content);
         const [x, y] = task.b.get_transformed_position(), [w, k] = task.b.get_transformed_size(), [rx, ry] = b.root.get_transformed_position(), cx = x - rx + w / 2, cy = y - ry + k / 2, g = taskbar.g;
         const [ax, ay, al, ah] = snap(state.pos === 'left' ? g[0] + g[2] + this.distance : state.pos === 'right' ? g[0] - l - this.distance : Math.max(10, Math.min(b.W - l - 10, cx - l / 2)), state.side ? Math.max(10, Math.min(b.H - h - 10, cy - h / 2)) : g[1] - h - this.distance, l, h);
-        a.set_position(ax, ay); a.set_size(al, ah);
-        a.set_pivot_point(state.pos === 'left' ? 0 : state.pos === 'right' ? 1 : .5, state.side ? .5 : 1);
+        // next to an indicator of the top bar, it opens downwards
+        const top = !dock.contains(task.b);
+        if (top) { const [tx, ty] = snap(Math.max(10, Math.min(b.W - l - 18, cx - l / 2)), cy + 16 + this.distance, l, h); a.set_position(tx, ty); } else a.set_position(ax, ay);
+        a.set_size(al, ah); a.set_pivot_point(top ? .5 : state.pos === 'left' ? 0 : state.pos === 'right' ? 1 : .5, top ? 0 : state.side ? .5 : 1);
         this.present = true;
         if (fresh) a.set_scale(.94, .94);
         animate(a, {opacity: 255}, 140, SMOOTH); animate(a, {scale_x: 1, scale_y: 1}, 160, SOFT);
@@ -109,8 +111,9 @@ class Preview extends Bubble {
 
 class TaskMenu extends Bubble {
     constructor(taskbar) { super(taskbar, 12); this.end = new Delay(() => { if (!this.a?.hover) this.close(); }); }
-    inside(on) { if (on) this.end.stop(); else this.end.after(900); }
-    close() { this.end.stop(); super.close(); }
+    /** A submenu may be smaller, and leave the pointer outside without it having moved: there is more time then. */
+    inside(on) { if (on) this.end.stop(); else this.end.after(Date.now() - this.turned < 600 ? 4000 : 900); }
+    close() { this.end.stop(); this.task = null; super.close(); }
     open(t) {
         const {app} = t, l = t.openWindows, only = l.length === 1 ? l[0] : null, fav = AppFavorites.getAppFavorites(), id = app.get_id(), pinned = fav.isFavorite(id), {b} = this.taskbar;
         const info = app.get_app_info(), extra = info ? info.list_actions().filter(a => a !== 'new-window').slice(0, 4).map(a => [info.get_action_name(a), 'next', true, () => app.launch_action(a, 0, -1)]) : [];
@@ -120,11 +123,22 @@ class TaskMenu extends Bubble {
             [only?.is_maximized() ? tr('Restore size') : tr('Maximize'), 'max', !!only && only.can_maximize(), () => only.is_maximized() ? only.unmaximize() : only.maximize()],
             [pinned ? tr('Unpin from taskbar') : tr('Pin to taskbar'), 'pin', !app.is_window_backed(), () => pinned ? fav.removeFavorite(id) : fav.addFavorite(id)],
             [l.length > 1 ? tr('Close all') : tr('Close'), 'x', l.length > 0, () => { for (const w of l) w.delete(global.get_current_time()); }],
-        ].filter(x => x[2]);
-        const c = stack({x: 8, y: 8, width: 240}, ...lines.map(([text, icon, , f]) => {
-            const i = ic(icon); return button('line', row({x_align: Clutter.ActorAlign.START, style: 'padding:0 12px;spacing:12px'}, i, txt(text, {t: 13, p: 600, l: 240 - 50})), () => { this.close(); f(); }, {width: 240, height: 36, x_align: Clutter.ActorAlign.START, onHover: v => paint(i, icon, v ? T.onf : T.fg)});
+        ].filter(x => x[2]).map(([text, icon, , run]) => ({text, icon, run}));
+        this.show(t, lines);
+    }
+    /** Lines of {text, icon, run}. Also possible: off (cannot be clicked), line (a separator), children (gives the lines of a submenu) and turned (the icon points right). */
+    show(t, lines) {
+        const L = 240, tall = lines.length > 18 ? 30 : 36, START = Clutter.ActorAlign.START, wide = lines.some(x => x.icon) ? L - 50 : L - 24; let H = 0;
+        const c = stack({x: 8, y: 8, width: L}, ...lines.map(({text, icon, run, off, line, children, turned}) => {
+            H += line ? 11 : tall;
+            if (line) return new St.Bin({width: L, height: 11, child: new St.Widget({style: `background-color:${T.fg}`, opacity: 45, width: L - 24, height: 1, x_align: CENTER, y_align: CENTER})});
+            const i = icon ? ic(icon) : wide === L - 50 ? new Clutter.Actor({width: 15, height: 15}) : null; if (turned) { i.set_pivot_point(.5, .5); i.rotation_angle_z = 180; }
+            const body = row({x_align: START, style: 'padding:0 12px;spacing:12px'}, i, txt(text, {t: 13, p: 600, l: wide}));
+            if (off) return new St.Bin({width: L, height: tall, x_align: START, opacity: 120, child: body});
+            const go = async () => { if (!children) { this.close(); return run(); } const l = await children(); if (this.task === t && l.length) { this.turned = Date.now(); this.show(t, [{text: tr('Back'), icon: 'chevron', children: () => lines}, {line: true}, ...l]); } };
+            return button('line', body, go, {width: L, height: tall, x_align: START, onHover: v => icon && paint(i, icon, v ? T.onf : T.fg)});
         }));
-        this.put(t, c, 256, lines.length * 36 + 16); this.end.after(2500);
+        this.task = t; this.put(t, c, L + 16, H + 16); this.end.after(2500);
     }
 }
 

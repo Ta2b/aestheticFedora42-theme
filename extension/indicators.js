@@ -1,9 +1,10 @@
-// Panel indicators brought into this desktop. The school's own always stay visible, in a shorter form; those of other extensions fold behind an arrow.
+// Panel indicators brought into this desktop, after the apps running in the background. The school's own always stay visible, in a shorter form; those of other extensions fold behind an arrow.
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {tr} from './i18n.js';
+import {Tray} from './tray.js';
 import {T, animate, button, Delay, ic, paint, row, SMOOTH} from './widgets.js';
 
 const OURS = ['activities', 'dateMenu', 'quickSettings'], BOXES = ['_leftBox', '_centerBox', '_rightBox'];
@@ -71,7 +72,11 @@ export class Indicators {
         this.b = b; this.adopted = []; this.isOpen = false; this.upright = false;
         this.chevron = ic('chevron', 15); this.chevron.set_pivot_point(.5, .5);
         this.arrow = button('arrow', this.chevron, () => this.unfold(!this.isOpen), {width: 22, height: 22, x_align: CENTER, y_align: CENTER, visible: false, accessible_name: tr('Other indicators')});
-        this.tray = row({x_align: CENTER, reactive: true, track_hover: true}, this.arrow);
+        this.apps = new Tray(() => this.b.arrange(), (item, lines) => {
+            const {menu, preview} = b.taskbar; if (menu.present && menu.task === item) return menu.close();
+            preview.close(); b.state.close(); menu.show(item, lines);
+        });
+        this.tray = row({x_align: CENTER, reactive: true, track_hover: true}, this.apps.a, this.arrow);
         this.foldDelay = new Delay(() => this.unfold(false));
         this.tray.connect('notify::hover', () => { if (this.tray.hover) this.foldDelay.stop(); else if (this.isOpen) this.foldDelay.after(2500); });
         this.adopt = new Delay(() => this.takeOver());
@@ -108,12 +113,12 @@ export class Indicators {
     }
     /** The arrow points to where the rest appears. */
     turn(ms) { animate(this.chevron, {rotation_angle_z: (this.upright ? 90 : 0) + (this.isOpen ? 180 : 0)}, ms, SMOOTH); }
-    get present() { return this.adopted.some(r => r.c.visible); }
+    get present() { return this.apps.a.visible || this.adopted.some(r => r.c.visible); }
     /** In the top island, or at the end of the taskbar when a window is maximized. */
     put(target, upright, spacing) {
         const {tray} = this;
         if (tray.get_parent() !== target) { this.leave(); target.add_child(tray); }
-        tray.orientation = upright ? VERTICAL : HORIZONTAL; tray.style = `spacing:${spacing}px`;
+        tray.orientation = this.apps.a.orientation = upright ? VERTICAL : HORIZONTAL; tray.style = `spacing:${spacing}px`;
         this.upright = upright; this.turn(0); paint(this.chevron, 'chevron', T.fg);
         for (const r of this.adopted) r.school?.put(upright);
     }
@@ -125,6 +130,6 @@ export class Indicators {
             c.disconnectObject(this); u.disconnectObject(this); school?.restore(); icons?.restore(); c.remove_all_transitions(); c.opacity = 255; c.show();
             if (c.get_parent() === this.tray) { this.tray.remove_child(c); Main.panel[box].insert_child_at_index(c, i); } // on lock, GNOME has already taken its own back
         }
-        this.leave(); this.tray.destroy();
+        this.leave(); this.apps.destroy(); this.tray.destroy();
     }
 }

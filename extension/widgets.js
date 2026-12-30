@@ -90,7 +90,7 @@ export function setText(x, t) { t = String(t ?? ''); if (x.text !== t) { x.text 
 // Painted here, once per size and per color, then shared: no SVG reader, no waiting, no icon showing up after the others.
 const context = () => global.stage.context.get_backend().get_cogl_context();
 /** Image to upload to the graphics card, from points already computed (premultiplied alpha). */
-export function upload(content, bytes, l, h) { content.set_bytes(context(), bytes, Cogl.PixelFormat.RGBA_8888_PRE, l, h, l * 4); return content; }
+export function upload(content, bytes, l, h, format = Cogl.PixelFormat.RGBA_8888_PRE) { content.set_bytes(context(), bytes, format, l, h, l * 4); return content; }
 /** Points computed per unit: more than on screen, to stay sharp even when an image falls between two pixels. */
 export const density = () => Math.max(2, Math.ceil(E));
 const STROKE = 2.1, drawings = new Map();

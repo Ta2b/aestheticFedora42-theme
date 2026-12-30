@@ -49,6 +49,8 @@ aesthetic status
 
 The interface is in French when your session is, and in English otherwise.
 
+Apps that keep running after their window is closed, such as Discord or Steam, get an icon next to the indicators: left click brings them back, right click opens their own menu, with the line that quits them. Flatpak apps running without a window show up there too, even when they offer no icon.
+
 Indicators from other extensions fold behind an arrow. The buttons of the extensions listed under `hidden` in `~/.config/aesthetic/settings.json` are never shown; the extensions themselves keep working. On 42 school computers, the school indicators always stay visible, in a shorter form.
 
 ## How it works

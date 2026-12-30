@@ -2,6 +2,8 @@
 export default {
     'New window': 'Nouvelle fenêtre',
     'Open': 'Ouvrir',
+    'Quit {0}': 'Quitter {0}',
+    'Back': 'Retour',
     'Restore': 'Rétablir',
     'Minimize': 'Réduire',
     'Restore size': 'Restaurer la taille',
