@@ -64,10 +64,16 @@ Each style has its own prompt: a caption box cut at an angle for Ink, a striped 
 | Super+N, Super+V | notifications |
 | Super+Shift+D | dashboard |
 | Super+Shift+F | next wallpaper |
-| Super+Shift+S | next style |
+| Super+Shift+T | next style |
 | Super+Shift+B | taskbar at the bottom, on the left, on the right |
 | Super+W | GNOME overview |
 | Super+1 to 9 | taskbar app |
+
+Super+Shift+S is left free. To take screenshots with it, like on Windows:
+
+```sh
+gsettings set org.gnome.shell.keybindings show-screenshot-ui "['Print', '<Super><Shift>s']"
+```
 
 The interface is in French when your session is, and in English otherwise.
 

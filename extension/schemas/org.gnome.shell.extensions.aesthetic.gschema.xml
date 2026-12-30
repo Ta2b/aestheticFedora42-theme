@@ -6,7 +6,7 @@
     <key name="notifications" type="as"><default>['&lt;Super&gt;n']</default><summary>Notifications</summary></key>
     <key name="dashboard" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;d']</default><summary>Dashboard</summary></key>
     <key name="next-wallpaper" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;f']</default><summary>Next wallpaper</summary></key>
-    <key name="next-style" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;s']</default><summary>Next style</summary></key>
+    <key name="next-style" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;t']</default><summary>Next style</summary></key>
     <key name="taskbar" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;b']</default><summary>Move the taskbar</summary></key>
     <key name="overview" type="as"><default>['&lt;Super&gt;w']</default><summary>GNOME overview</summary></key>
   </schema>
