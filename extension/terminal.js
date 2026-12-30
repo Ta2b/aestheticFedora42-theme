@@ -67,7 +67,10 @@ tabbar tab:selected { color: ${t.fg}; background-color: ${t.sf2}; }
 `;
 
 const read = f => { try { return new TextDecoder().decode(GLib.file_get_contents(f)[1]); } catch { return ''; } };
-const write = (f, text) => Gio.File.new_for_path(f).replace_contents(new TextEncoder().encode(text), null, false, Gio.FileCreateFlags.NONE, null);
+const write = (f, text) => {
+    const file = Gio.File.new_for_path(f), flags = Gio.FileCreateFlags.NONE;
+    if (text) file.replace_contents(new TextEncoder().encode(text), null, false, flags, null); else file.replace(null, false, flags, null).close(null); // GJS refuses empty contents
+};
 export const isOn = () => GLib.file_test(FOLDER, GLib.FileTest.IS_DIR);
 /** Writes the files of a style, then asks the open terminals to read them again. */
 export function dress(style) {
