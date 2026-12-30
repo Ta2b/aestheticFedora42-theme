@@ -1,41 +1,48 @@
-# Prompt of the terminal: the current folder in a full pill, git in a quiet one, the rest on the right.
-# Colors 17 to 21 come from the style: pill, text on it, quiet pill, accent, muted text. Versions of languages are left out: reading them slows the prompt down.
+# Sky prompt: round pills, like the islands of the desktop, and a star that waits for the command.
+# The colors are names: the palette at the end of the installed copy gives their values. Versions of languages are left out: reading them slows the prompt down.
 "$schema" = 'https://starship.rs/config-schema.json'
+palette = 'desktop'
 
 format = """
-$username$hostname$directory([](fg:19)$git_branch$git_state$git_status[](fg:19) )$fill$status$cmd_duration$c$cpp$rust$golang$nodejs$python$lua$java$jobs
+$username$hostname$directory([](fg:soft)$git_branch$git_state$git_status[](fg:soft) )$fill$status$cmd_duration$c$cpp$rust$golang$nodejs$python$lua$java$jobs
 $character"""
 
-[username]
-format = '[$user]($style) '
-style_user = 'fg:21'
-style_root = 'bold fg:1'
-
-[hostname]
-format = '[on $hostname]($style) '
-style = 'fg:21'
-
 [directory]
-format = '[](fg:17)[$path]($style)[$read_only](bg:17 fg:18)[](fg:17) '
-style = 'bold bg:17 fg:18'
+format = '[](fg:pill)[$path]($style)[$read_only]($read_only_style)[](fg:pill) '
+style = 'bold bg:pill fg:ink'
 read_only = ' 󰌾'
+read_only_style = 'bold bg:pill fg:ink'
 truncation_length = 3
 truncate_to_repo = false
 truncation_symbol = '…/'
 
+[character]
+success_symbol = '[✦](bold fg:accent)'
+error_symbol = '[✦](bold fg:error)'
+vimcmd_symbol = '[✧](bold fg:accent)'
+
+[username]
+format = '[$user]($style) '
+style_user = 'fg:muted'
+style_root = 'bold fg:error'
+
+[hostname]
+format = '[on $hostname]($style) '
+style = 'fg:muted'
+
 [git_branch]
 format = '[$symbol$branch]($style)'
-style = 'bg:19 fg:21'
+style = 'bg:soft fg:muted'
 symbol = ' '
 truncation_length = 28
 
 [git_state]
 format = '[ $state $progress_current/$progress_total]($style)'
-style = 'bg:19 fg:20'
+style = 'bg:soft fg:accent'
 
 [git_status]
 format = '([$staged$modified$renamed$deleted$untracked$conflicted$stashed$ahead_behind]($style))'
-style = 'bg:19 fg:20'
+style = 'bg:soft fg:accent'
 staged = ' +$count'
 modified = ' ●$count'
 renamed = ' »$count'
@@ -53,61 +60,56 @@ symbol = ' '
 [status]
 disabled = false
 format = '[  ✘ $status]($style)'
-style = 'fg:1'
+style = 'fg:error'
 
 [cmd_duration]
-format = '[  󰔛 $duration]($style)'
-style = 'fg:21'
+format = '[  ☄ $duration]($style)'
+style = 'fg:muted'
 min_time = 2000
 
 [jobs]
 format = '[   $number]($style)'
-style = 'fg:21'
+style = 'fg:muted'
 number_threshold = 1
 symbol = ''
 
-[character]
-success_symbol = '[❯](bold fg:20)'
-error_symbol = '[❯](bold fg:1)'
-vimcmd_symbol = '[❮](bold fg:20)'
-
 [c]
 format = '[  $symbol]($style)'
-style = 'fg:21'
+style = 'fg:muted'
 symbol = ''
 
 [cpp]
 disabled = false
 format = '[  $symbol]($style)'
-style = 'fg:21'
+style = 'fg:muted'
 symbol = ''
 
 [rust]
 format = '[  $symbol]($style)'
-style = 'fg:21'
+style = 'fg:muted'
 symbol = ''
 
 [golang]
 format = '[  $symbol]($style)'
-style = 'fg:21'
+style = 'fg:muted'
 symbol = ''
 
 [nodejs]
 format = '[  $symbol]($style)'
-style = 'fg:21'
+style = 'fg:muted'
 symbol = ''
 
 [python]
 format = '[  $symbol( $virtualenv)]($style)'
-style = 'fg:21'
+style = 'fg:muted'
 symbol = ''
 
 [lua]
 format = '[  $symbol]($style)'
-style = 'fg:21'
+style = 'fg:muted'
 symbol = ''
 
 [java]
 format = '[  $symbol]($style)'
-style = 'fg:21'
+style = 'fg:muted'
 symbol = ''

@@ -1,4 +1,4 @@
-// Ghostty in the colors of the current style. "aesthetic terminal on" creates the folder below, and the extension keeps it up to date.
+// Ghostty and the shell in the colors of the current style. "aesthetic terminal on" creates the folder below, and the extension keeps it up to date.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
@@ -9,14 +9,22 @@ export const THEME = `${FOLDER}/ghostty`;
 const HERE = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
 const RADIUS = 16, FONT = 'JetBrains Mono';
 
-/** Colors 17 to 21 have no usual meaning: the prompt uses them, so that lines already on screen follow a change of style too. */
-const theme = t => `# Made by aestheticFedora42-theme at every change of style: do not edit. Your own settings go in Ghostty's configuration file, and win over these.
+/** What the prompts of shell/*.toml call each color. In Ghostty they are the numbers 17 to 25, which have no usual meaning: lines already on screen follow a change of style too. */
+const named = t => ({pill: t.on, ink: t.onf, soft: t.sf2, accent: t.ac, muted: t.mut, band1: t.c[0], band2: t.c[1], band3: t.c[2], band4: t.c[3]});
+const prompt = (style, value) => `${read(`${HERE}/shell/${style}.toml`)}\n[palettes.desktop]\n${[...Object.entries(named(PALETTES[style])).map(([k, c], i) => [k, value(c, i)]), ['error', value(PALETTES[style].ansi[1], -16)]].map(([k, v]) => `${k} = '${v}'\n`).join('')}`;
+/** The line of the prompt has its own cursor: a block of ink, a thick stripe, a thin ray. */
+const CURSOR = {ink: ['block', 1], bands: ['bar', 3], sky: ['bar', 1]};
+
+const theme = (t, [cursor, thickness]) => `# Made by aestheticFedora42-theme at every change of style: do not edit. Your own settings go in Ghostty's configuration file, and win over these.
 background = ${t.sf}
 foreground = ${t.fg}
-${[...t.ansi, null, t.on, t.onf, t.sf2, t.ac, t.mut].map((c, i) => (c ? `palette = ${i}=${c}\n` : '')).join('')}palette-generate = true
+${[...t.ansi, null, ...Object.values(named(t))].map((c, i) => (c ? `palette = ${i}=${c}\n` : '')).join('')}palette-generate = true
 cursor-color = ${t.ac}
 cursor-text = ${t.sf}
+cursor-style = ${cursor}
 cursor-style-blink = false
+adjust-cursor-thickness = ${thickness}
+shell-integration-features = no-cursor
 selection-background = ${t.on}
 selection-foreground = ${t.onf}
 search-background = ${t.sf2}
@@ -41,9 +49,8 @@ window-title-font-family = ${t.font}
 gtk-toolbar-style = flat
 gtk-custom-css = ${FOLDER}/window.css
 app-notifications = no-config-reload
-env = STARSHIP_CONFIG=${HERE}/starship.toml
+env = STARSHIP_CONFIG=${FOLDER}/starship.toml
 env = BAT_THEME=ansi
-env = FZF_DEFAULT_OPTS=--color=16,pointer:20,marker:20,prompt:20,hl:20,hl+:20,fg+:21,bg+:19,border:21 --pointer=❯ --marker=• --prompt="❯ "
 `;
 /** The window looks like the panels of the desktop: same outline, same round corners, and a title bar in one piece with the text. */
 const css = t => `:root { --accent-bg-color: ${t.on}; --accent-fg-color: ${t.onf}; --accent-color: ${t.ac}; }
@@ -65,7 +72,10 @@ export const isOn = () => GLib.file_test(FOLDER, GLib.FileTest.IS_DIR);
 /** Writes the files of a style, then asks the open terminals to read them again. */
 export function dress(style) {
     GLib.mkdir_with_parents(FOLDER, 0o755);
-    const files = [[`${FOLDER}/window.css`, css(PALETTES[style])], [THEME, theme(PALETTES[style])]].filter(([f, text]) => read(f) !== text);
+    const t = PALETTES[style], files = Object.entries({
+        'window.css': css(t), ghostty: theme(t, CURSOR[style]), style: `${style}\n`, 'colors.bash': read(`${HERE}/shell/colors.bash`),
+        'starship.toml': prompt(style, (_, i) => 17 + i), 'starship-rgb.toml': prompt(style, c => c),
+    }).map(([f, text]) => [`${FOLDER}/${f}`, text]).filter(([f, text]) => read(f) !== text);
     if (!files.length) return Promise.resolve();
     files.forEach(([f, text]) => write(f, text));
     return reload();

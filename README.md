@@ -47,7 +47,13 @@ aesthetic terminal on
 aesthetic terminal off   # Ghostty as it was before
 ```
 
-This adds one line to Ghostty's configuration, and your own settings there keep the last word. The prompt needs [Starship](https://starship.rs) to be active in your shell; its configuration file is not touched.
+This adds one line to Ghostty's configuration, and your own settings there keep the last word.
+
+Each style has its own prompt: a caption box cut at an angle for Ink, a striped label for Bands, round pills and a star for Sky. It needs [Starship](https://starship.rs) to be active in your shell, and your own Starship configuration is not touched. To color what you type as well, with [ble.sh](https://github.com/akinomyoga/ble.sh), fzf, eza and bat, add this line at the end of `~/.bashrc` (before `ble-attach` if you have it). The prompt then follows the style in other terminals too:
+
+```sh
+[[ ! -r ~/.config/aesthetic/terminal/colors.bash ]] || source ~/.config/aesthetic/terminal/colors.bash
+```
 
 ### Shortcuts
 
