@@ -2,7 +2,7 @@
 # Opens an invisible, isolated test GNOME: its own bus, its own settings, its own virtual screen.
 # usage: gnome.sh folder [size] [scale] [extensions...]
 set -e
-HERE=$(cd "$(dirname "$0")" && pwd); D=$1; T=${2:-2560x1440@60}; S=${3:-1.25}; shift 3 || true
+HERE=$(cd "$(dirname "$0")" && pwd); D=${1:?which folder?}; T=${2:-2560x1440@60}; S=${3:-1.25}; shift 3 || true
 if [ -z "$KEEP" ]; then # KEEP=1: opens a new session in the same folder, with whatever was installed there
 rm -rf "$D"; mkdir -p "$D"/{run,config/glib-2.0/settings,data/gnome-shell/extensions,cache,state}; chmod 700 "$D/run"
 # copies, never links: GNOME updates or deletes what it finds there. Only this extension is linked, to try the code being written.
