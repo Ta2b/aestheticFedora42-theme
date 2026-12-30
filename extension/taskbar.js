@@ -10,6 +10,9 @@ import {tr} from './i18n.js';
 import {T, animate, button, cached, canvas, Delay, fade, ic, ignorePointer, musicBars, num, paint, pc, pix, roundButton, row, setText, SMOOTH, SNAP, snap, SOFT, stack, txt} from './widgets.js';
 
 const CENTER = Clutter.ActorAlign.CENTER, MORPH = [.4, .05, .15, 1], VERTICAL = Clutter.Orientation.VERTICAL, HORIZONTAL = Clutter.Orientation.HORIZONTAL;
+/** Thickness once solid, on any edge: the icons keep the margins they have in the floating bubble. */
+export const SOLID = 40;
+const CELL = 33, ICON = 23; // clickable square of an app, and its icon
 const OUTSIDE = 20; // how far it runs off the screen when solid: the round corners leave by themselves
 
 /** Windows of an app, without dialogs. */
@@ -19,13 +22,14 @@ class Task {
     constructor(taskbar, app) {
         this.taskbar = taskbar; this.app = app; const {side} = taskbar;
         this.b = button('', this.c = canvas({}), (n, b) => this.onClick(n, b), {button_mask: St.ButtonMask.ONE | St.ButtonMask.TWO | St.ButtonMask.THREE, x_align: Clutter.ActorAlign.FILL, y_align: Clutter.ActorAlign.FILL, onHover: v => { animate(this.f, {opacity: v ? 51 : this.alert ? 71 : 0}, 150, SMOOTH); taskbar.preview.hovered(this, v); }});
-        this.f = new St.Widget({style_class: 'hover', opacity: 0}); this.i = app.create_icon_texture(23); this.i.set_size(23, 23); this.i.set_pivot_point(.5, .5);
+        this.f = new St.Widget({style_class: 'hover', opacity: 0}); this.i = app.create_icon_texture(ICON); this.i.set_size(ICON, ICON); this.i.set_pivot_point(.5, .5);
         this.t = new St.Widget({style: 'border-radius:1.5px', opacity: 0});
         this.c.add_child(this.f); this.c.add_child(this.i); this.c.add_child(this.t);
         this.b.connect('notify::pressed', () => animate(this.i, {scale_x: this.b.pressed ? .88 : 1, scale_y: this.b.pressed ? .88 : 1}, 110, SMOOTH));
         this.a = row({orientation: side ? VERTICAL : HORIZONTAL, x_align: CENTER, y_align: CENTER}, this.sep = new St.Bin({visible: false, width: side ? 33 : 13, height: side ? 13 : 33, child: new St.Widget({style: `background-color:${T.fg}`, opacity: 77, width: side ? 18 : 2, height: side ? 2 : 18, x_align: CENTER, y_align: CENTER})}), this.b);
         app.connectObject('windows-changed', () => this.state(), 'notify::state', () => this.state(), this);
-        this.size(); this.state();
+        for (const a of [this.b, this.c, this.f]) a.set_size(CELL, CELL);
+        this.i.set_position((CELL - ICON) / 2, (CELL - ICON) / 2); this.state();
         // the icon arrives with a bounce
         this.i.opacity = 0; this.i.translation_y = 6; animate(this.i, {opacity: 255}, 200, SMOOTH); animate(this.i, {translation_y: -7}, 260, SMOOTH, {onComplete: () => animate(this.i, {translation_y: 0}, 220, Clutter.AnimationMode.EASE_OUT_BOUNCE)});
     }
@@ -33,14 +37,10 @@ class Task {
     get openWindows() { return windows(this.app); }
     get isRunning() { return this.app.state !== Shell.AppState.STOPPED && this.openWindows.length > 0; }
     get active() { return this.openWindows.some(w => w.has_focus()); }
-    size() {
-        const {side, state} = this.taskbar, l = side && state.max ? 30 : 33, h = !side && state.max ? 28 : 33;
-        this.b.set_size(l, h); this.c.set_size(l, h); this.f.set_size(l, h); this.i.set_position((l - 23) / 2, (h - 23) / 2); this.l = l; this.h = h; this.underline();
-    }
     underline() {
-        const {side, state} = this.taskbar, a = this.active, m = a ? 5 : 8, {l, h} = this;
+        const {side, state} = this.taskbar, a = this.active, m = a ? 5 : 8;
         this.t.style = `background-color:${a ? T.ac : T.fg};border-radius:1px`;
-        if (side) { this.t.set_position(state.pos === 'right' ? l - 1.5 : -1, m); this.t.set_size(2.5, h - 2 * m); } else { this.t.set_position(m, h - 2.5); this.t.set_size(l - 2 * m, 2.5); }
+        if (side) { this.t.set_position(state.pos === 'right' ? CELL - 1.5 : -1, m); this.t.set_size(2.5, CELL - 2 * m); } else { this.t.set_position(m, CELL - 2.5); this.t.set_size(CELL - 2 * m, 2.5); }
         animate(this.t, {opacity: a ? 255 : this.isRunning ? 128 : 0}, 180, SMOOTH);
     }
     state() { if (this.active) this.alert = false; if (!this.b.hover) this.f.opacity = this.alert ? 71 : 0; this.underline(); }
@@ -172,10 +172,9 @@ export class Taskbar {
     // ---- shape ----
     reshape(instant) {
         const {W, H} = this.b, {pos, max} = this.state, {side} = this, ms = instant ? 0 : 550;
-        for (const t of this.tasks.values()) t.size();
         const len = Math.round((side ? this.row.get_preferred_height(-1)[1] : this.row.get_preferred_width(-1)[1]) + 26); // the icons, plus 13 on each side
         const m = L => pix((L - len) / 2);
-        const g = pos === 'left' ? max ? [0, 0, 38, H] : [13, m(H), 39, len] : pos === 'right' ? max ? [W - 38, 0, 38, H] : [W - 52, m(H), 39, len] : max ? [0, H - 32, W, 32] : [m(W), H - 52, len, 39];
+        const g = pos === 'left' ? max ? [0, 0, SOLID, H] : [13, m(H), 39, len] : pos === 'right' ? max ? [W - SOLID, 0, SOLID, H] : [W - 52, m(H), 39, len] : max ? [0, H - SOLID, W, SOLID] : [m(W), H - 52, len, 39];
         if (!max) { g[2] = pix(g[0] + g[2]) - (g[0] = pix(g[0])); g[3] = pix(g[1] + g[3]) - (g[1] = pix(g[1])); }
         const key = `${g}|${max}`; if (key === this.key) return; this.key = key; this.g = g;
         const D = max ? OUTSIDE : -SNAP, c = SNAP, f = pos === 'left' ? [-D, -D, g[2] + D - c, g[3] + 2 * D] : pos === 'right' ? [c, -D, g[2] + D - c, g[3] + 2 * D] : [-D, c, g[2] + 2 * D, g[3] + D - c], p = ([x, y, width, height]) => ({x, y, width, height});

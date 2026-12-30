@@ -7,6 +7,7 @@ import {tr} from './i18n.js';
 import {Launcher} from './launcher.js';
 import {PALETTES, rgb} from './palettes.js';
 import {controls, dashboard, history} from './panels.js';
+import {SOLID} from './taskbar.js';
 import {T, animate, button, cached, canvas, color, dots, E, fade, go, ic, ignorePointer, LW, meter, musicBars, num, onWheel, paint, pc, pill, pix, roundUp, row, setText, SMOOTH, SNAP, snap, SOFT, SPRING, stack, track, txt, Watcher} from './widgets.js';
 
 const R = 16, A = 14, RETREAT = 32; // frame radius, notch fillet, and how far things retreat when a window is maximized
@@ -212,7 +213,7 @@ export class Frame {
         v.watcher.reveal(true); c.open?.(); ignorePointer(v, false); root.set_child_above_sibling(v, null);
         this.adjust = () => {
             const {W, H} = this.b, h = Math.min((c.fit?.(H - 150) ?? c.get_preferred_height(332)[1]) + 40, H - 110), {max, pos} = state;
-            const [x, y, l, k] = snap(max ? pos === 'left' ? 46 : W - 372 - (pos === 'right' ? 46 : 8) : W - 372 - (pos === 'right' ? 63 : 18), max ? H - h - (state.side ? 8 : 40) : 54, 372, h);
+            const [x, y, l, k] = snap(max ? pos === 'left' ? SOLID + 8 : W - 372 - (pos === 'right' ? SOLID + 8 : 8) : W - 372 - (pos === 'right' ? 63 : 18), max ? H - h - (state.side ? 8 : SOLID + 8) : 54, 372, h);
             v.set_position(x, y); v.set_size(l, k); t?.set_size(372 - 20, h - 20);
             v.set_pivot_point(1, max ? 1 : 0);
         };

@@ -19,7 +19,7 @@ import {forget} from './launcher.js';
 import {RoundedCorners} from './rounded-corners.js';
 import {Bluetooth, Brightness, Music, Network, Notifs, PowerMode, Sound} from './services.js';
 import {State} from './state.js';
-import {Taskbar} from './taskbar.js';
+import {SOLID, Taskbar} from './taskbar.js';
 import {Veil} from './veil.js';
 import {T, canvas, Delay, fade, lastTouch, setPalette, setScale, Warmup} from './widgets.js';
 
@@ -102,7 +102,7 @@ class Desktop {
     reserve() {
         const {state, W, H} = this, {x, y} = Main.layoutManager.primaryMonitor, {max, pos} = state, k = `${x},${y},${W},${H},${max},${pos}`;
         if (k === this.kr) return; this.kr = k;
-        const [top, bottom, g, d] = max ? [0, pos === 'bottom' ? 32 : 0, pos === 'left' ? 38 : 0, pos === 'right' ? 38 : 0] : [46, pos === 'bottom' ? 58 : 7, pos === 'left' ? 58 : 7, pos === 'right' ? 58 : 7];
+        const [top, bottom, g, d] = max ? [0, pos === 'bottom' ? SOLID : 0, pos === 'left' ? SOLID : 0, pos === 'right' ? SOLID : 0] : [46, pos === 'bottom' ? 58 : 7, pos === 'left' ? 58 : 7, pos === 'right' ? 58 : 7];
         for (const r of this.struts ?? []) r.destroy();
         this.struts = [[x, y, W, top], [x, y + H - bottom, W, bottom], [x, y, g, H], [x + W - d, y, d, H]].filter(r => r[2] && r[3]).map(([x, y, width, height]) => { const a = new Clutter.Actor({x, y, width, height}); Main.layoutManager.addChrome(a, {affectsStruts: true}); return a; });
     }
