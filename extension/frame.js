@@ -5,10 +5,11 @@ import System from 'system';
 
 import {tr} from './i18n.js';
 import {Launcher} from './launcher.js';
+import {nowPlaying} from './now-playing.js';
 import {PALETTES, rgb} from './palettes.js';
 import {controls, dashboard, history} from './panels.js';
 import {SOLID} from './taskbar.js';
-import {T, animate, button, cached, canvas, color, dots, E, fade, go, ic, ignorePointer, LW, meter, musicBars, num, onWheel, paint, pc, pill, pix, roundUp, row, setText, SMOOTH, SNAP, snap, SOFT, SPRING, stack, track, txt, Watcher} from './widgets.js';
+import {T, animate, button, cached, canvas, color, dots, E, fade, go, ic, ignorePointer, LW, meter, num, onWheel, paint, pc, pill, pix, roundUp, row, setText, SMOOTH, SNAP, snap, SOFT, SPRING, stack, track, txt, Watcher} from './widgets.js';
 
 const R = 16, A = 14, RETREAT = 32; // frame radius, notch fillet, and how far things retreat when a window is maximized
 const CENTER = Clutter.ActorAlign.CENTER, MS = 462, PI = Math.PI;
@@ -63,7 +64,8 @@ export class Frame {
     islands() {
         const {root, W, state, sound, music, network, notifs, watch} = this.b, p = {t: 13, p: 600};
         const cpu = meter('cpu', T.c[0]), gpu = meter('gpu', T.c[1]), ram = meter('ram', T.c[2]), vram = meter('gpu', T.c[3]), te = txt('–', {...p, n: 1});
-        const g = this.left = row({x: 18, y: 13, style: 'spacing:6px'}, pill([ic('menu', 15, T.onf)], {square: true, active: true, onClick: () => state.toggle('launch')}), pill([cpu, gpu, ram, vram], {spacing: 16}), this.temp = pill([ic('temp'), te]));
+        const np = nowPlaying(this.b), pm = pill(np.parts, {onClick: np.click, onHover: np.hovered, accessible_name: np.name}); np.fit(Math.min(200, W / 10));
+        const g = this.left = row({x: 18, y: 13, style: 'spacing:6px'}, pill([ic('menu', 15, T.onf)], {square: true, active: true, onClick: () => state.toggle('launch')}), pill([cpu, gpu, ram, vram], {spacing: 16}), this.temp = pill([ic('temp'), te]), pm);
         const dS = () => {
             const m = state.m, a = v => (v ?? null) !== null;
             cpu.update(pc(m.cpu), m.cpu / 100); ram.update(go(m.ram, 1), m.ram / m.ramMax);
@@ -73,13 +75,12 @@ export class Frame {
         };
         watch(state, 'readings', dS); dS();
 
-        const eq = musicBars(6, 14, 3, 2), ti = txt('', {...p}), pm = pill([eq, ti], {onClick: () => state.toggle('dash')}); ti.style += 'max-width:200px;';
         const ir = ic(network.icon), iv = ic(sound.icon), tv = txt('', {...p, n: 1}), soundPill = pill([ir, iv, tv, ic('power')], {onClick: () => state.toggle('cc'), onScroll: d => sound.raise(d * 4)});
         const ib = ic('bell'), dot = this.b.dot(), cl = pill([canvas({width: 15, height: 15, y_align: CENTER}, ib, dot)], {square: true, onClick: () => state.toggle('hist')});
         dot.set_position(8, -3);
         this.slot = pill([]); // indicators of the school and of other extensions
-        const d = this.right = row({y: 13, style: 'spacing:6px'}, pm, this.slot, soundPill, cl);
-        const dM = () => { pm.visible = music.present; setText(ti, music.title); eq.setPlaying(music.playing); }, dV = () => { paint(ir, network.icon); paint(iv, sound.icon); tv.visible = sound.present && !sound.muted; setText(tv, sound.text); }, dN = () => { paint(ib, state.silent ? 'belloff' : 'bell'); dot.visible = notifs.unread > 0; };
+        const d = this.right = row({y: 13, style: 'spacing:6px'}, this.slot, soundPill, cl);
+        const dM = () => { pm.visible = music.present; np.sync(); }, dV = () => { paint(ir, network.icon); paint(iv, sound.icon); tv.visible = sound.present && !sound.muted; setText(tv, sound.text); }, dN = () => { paint(ib, state.silent ? 'belloff' : 'bell'); dot.visible = notifs.unread > 0; };
         watch(music, 'change', dM); watch(sound, 'change', dV); watch(network, 'change', dV); watch(notifs, 'change', dN); watch(state, 'silent', dN); dM(); dV(); dN();
         d.add_constraint(new Clutter.AlignConstraint({source: root, align_axis: Clutter.AlignAxis.X_AXIS, factor: 1}));
         d.translation_x = -18;

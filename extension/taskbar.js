@@ -7,12 +7,14 @@ import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {tr} from './i18n.js';
-import {T, animate, button, cached, canvas, Delay, fade, ic, ignorePointer, musicBars, num, paint, pc, pix, roundButton, row, setText, SMOOTH, SNAP, snap, SOFT, stack, txt} from './widgets.js';
+import {nowPlaying} from './now-playing.js';
+import {T, animate, button, cached, canvas, Delay, fade, ic, ignorePointer, num, paint, pc, pix, roundButton, row, setText, SMOOTH, SNAP, snap, SOFT, stack, txt} from './widgets.js';
 
 const CENTER = Clutter.ActorAlign.CENTER, MORPH = [.4, .05, .15, 1], VERTICAL = Clutter.Orientation.VERTICAL, HORIZONTAL = Clutter.Orientation.HORIZONTAL;
 /** Thickness once solid, on any edge: the icons keep the margins they have in the floating bubble. */
 export const SOLID = 40;
 const CELL = 33, ICON = 23; // clickable square of an app, and its icon
+const STRIP = 16; // the "go to the desktop" button, at the very end once solid
 const OUTSIDE = 20; // how far it runs off the screen when solid: the round corners leave by themselves
 
 /** Windows of an app, without dialogs. */
@@ -151,14 +153,14 @@ export class Taskbar {
         const centered = a => { a.add_constraint(new Clutter.AlignConstraint({source: d, align_axis: Clutter.AlignAxis.BOTH, factor: .5})); d.add_child(a); return a; };
         this.row = centered(row({orientation: this.side ? VERTICAL : HORIZONTAL, style: 'spacing:6px'}));
         this.preview = new Preview(this); this.menu = new TaskMenu(this);
-        this.buildEnds();
+        this.buildEnds(); this.buildDesk();
 
         const sys = Shell.AppSystem.get_default(), fav = AppFavorites.getAppFavorites();
         sys.connectObject('app-state-changed', () => this.syncTasks(), 'installed-changed', () => this.syncTasks(), this); fav.connectObject('changed', () => this.syncTasks(), this);
         global.display.connectObject('notify::focus-window', () => { for (const t of this.tasks.values()) t.state(); this.retitle(); }, 'window-demands-attention', (_, w) => this.alert(w), 'window-marked-urgent', (_, w) => this.alert(w), this);
-        watch(state, 'max', c => { if (c) this.reshape(); this.dock.visible = !state.fullscreen; });
+        watch(state, 'max', c => { if (c) this.reshape(); this.dock.visible = !state.fullscreen; this.syncDesk(); });
         watch(state, 'mode', () => { if (state.isOpen) { this.preview.close(); this.menu.close(); } }); watch(state, 'panel', () => { if (state.isOpen) { this.preview.close(); this.menu.close(); } });
-        this.syncTasks(true); this.reshape(true); this.dock.visible = !state.fullscreen;
+        this.syncTasks(true); this.reshape(true); this.dock.visible = !state.fullscreen; this.syncDesk(true);
     }
     destroy() {
         for (const o of [Shell.AppSystem.get_default(), AppFavorites.getAppFavorites(), global.display]) o.disconnectObject(this);
@@ -190,53 +192,96 @@ export class Taskbar {
         const m = L => pix((L - len) / 2);
         const g = pos === 'left' ? max ? [0, 0, SOLID, H] : [13, m(H), 39, len] : pos === 'right' ? max ? [W - SOLID, 0, SOLID, H] : [W - 52, m(H), 39, len] : max ? [0, H - SOLID, W, SOLID] : [m(W), H - 52, len, 39];
         if (!max) { g[2] = pix(g[0] + g[2]) - (g[0] = pix(g[0])); g[3] = pix(g[1] + g[3]) - (g[1] = pix(g[1])); }
-        const key = `${g}|${max}`; if (key === this.key) return; this.key = key; this.g = g;
+        this.len = len; const key = `${g}|${max}`; if (key === this.key) return this.makeRoom(ms); this.key = key; this.g = g;
         const D = max ? OUTSIDE : -SNAP, c = SNAP, f = pos === 'left' ? [-D, -D, g[2] + D - c, g[3] + 2 * D] : pos === 'right' ? [c, -D, g[2] + D - c, g[3] + 2 * D] : [-D, c, g[2] + 2 * D, g[3] + D - c], p = ([x, y, width, height]) => ({x, y, width, height});
         animate(this.dock, p(g), ms, MORPH); animate(this.f1, p(f), ms, MORPH); animate(this.f2, p(f), ms, MORPH);
         if (max) { this.f2.show(); animate(this.f2, {opacity: 255}, instant ? 0 : 400, SMOOTH); } else if (this.f2.visible) animate(this.f2, {opacity: 0}, instant ? 0 : 400, SMOOTH, {onComplete: () => this.f2.hide()});
         for (const b of this.ends) fade(b, max, instant ? 0 : max ? 300 : 70, {delay: max && !instant ? 260 : 0});
-        this.b.slot(max); this.b.reserve();
+        // once solid, only the side facing the screen has an outline: the middle of what is left is a little further out
+        const out = max ? pix(T.lw / 2) * (pos === 'left' ? -1 : 1) : 0, axis = side ? 'translation_x' : 'translation_y';
+        for (const a of this.ends) a[axis] = out;
+        animate(this.row, {[axis]: max ? out + (pos === 'left' ? 0 : pix(.5)) : 0}, ms, MORPH); // 33 in 40 leaves half a pixel over
+        this.b.slot(max); this.b.reserve(); this.makeRoom(ms);
+    }
+    /** The apps stay in the middle of the screen, unless one end is long enough to reach them: they then move aside, by steps so that a changing number does not shake them. */
+    makeRoom(ms = 250) {
+        if (!this.len) return;
+        const {W, H} = this.b, {side, len} = this, L = side ? H : W, d = (side ? this.ends[1].get_preferred_height(-1) : this.ends[1].get_preferred_width(-1))[1], g = side ? this.ends[0].get_preferred_height(-1)[1] + 14 : 48, c = L / 2 - len / 2 - 16; // lengths of the ends; the text on the left takes what remains
+        const v = this.state.max ? pix(Math.max(Math.min(0, Math.floor((c - d - STRIP) / 8) * 8), Math.min(0, g - c))) : 0;
+        if (v !== this.aside) { this.aside = v; animate(this.row, {[side ? 'translation_y' : 'translation_x']: v}, ms, MORPH); }
+        const room = side ? 0 : Math.max(0, Math.floor((c + v - g - 40) / 20) * 20);
+        if (room !== this.room) { this.room = room; this.playing.fit(room); if (this.title) { this.title.style = `font-size:13px;font-weight:600;max-width:${Math.min(300, room)}px;`; this.retitle(); } }
     }
 
     // ---- the essentials, once the top bar is gone ----
     buildEnds() {
         const {state, sound, music, network, notifs, watch} = this.b, {side} = this, p = {t: 13, p: 600, n: 1};
-        const tap = ({icon, wide = 220, onClick, onScroll, dot, eq}) => {
-            const i = icon ? ic(icon, 16) : null, t = side ? null : txt('', p), e = eq ? musicBars(side ? 4 : 5, 14, 3, 2) : null, pt = dot ? this.b.dot() : null;
-            if (t) { t.style += `max-width:${wide}px;`; t.visible = false; } if (pt) pt.set_position(9, -3); if (i && pt) { i.set_position(0, 0); }
-            const c = row({x_align: CENTER, style: 'spacing:7px'}, e, pt ? canvas({width: 16, height: 16, y_align: CENTER}, i, pt) : i, t), b = onClick || onScroll ? button('', c, onClick, {onScroll}) : new St.Bin({child: c});
+        const tap = ({icon, onClick, onScroll, dot}) => {
+            const i = icon ? ic(icon, 16) : null, t = side ? null : txt('', p), pt = dot ? this.b.dot() : null;
+            if (t) t.visible = false; if (pt) pt.set_position(9, -3); if (i && pt) { i.set_position(0, 0); }
+            const c = row({x_align: CENTER, style: 'spacing:7px'}, pt ? canvas({width: 16, height: 16, y_align: CENTER}, i, pt) : i, t), b = onClick || onScroll ? button('', c, onClick, {onScroll}) : new St.Bin({child: c});
             if (side) b.height = 22;
             b.y_align = CENTER; b.x_align = CENTER;
-            b.update = (text, name) => { if (t) { setText(t, text); t.visible = !!text; } if (name) paint(i, name); }; b.eq = e; b.dot = pt;
+            b.update = (text, name) => { if (t) { setText(t, text); t.visible = !!text; } if (name) paint(i, name); }; b.dot = pt;
             return b;
         };
-        const box = (...l) => row({style_class: 'end', orientation: side ? VERTICAL : HORIZONTAL, style: `spacing:${side ? 14 : 17}px`, opacity: 0, visible: false, x_align: CENTER, y_align: CENTER}, ...l);
-        this.title = side ? null : txt('', {t: 13, p: 600, css: 'max-width:260px'});
-        const g = box(tap({icon: 'menu', onClick: () => state.toggle('launch')}), this.title);
-        const mu = tap({eq: true, onClick: () => music.togglePlay()}), cpu = side ? null : tap({icon: 'cpu'}), gpu = side ? null : tap({icon: 'gpu'}), cl = tap({icon: 'bell', dot: true, onClick: () => state.toggle('hist')});
+        const box = (...l) => row({style_class: 'end', orientation: side ? VERTICAL : HORIZONTAL, style: `spacing:${side ? 14 : 17}px`, opacity: 0, visible: false, x_align: CENTER, y_align: CENTER, ...side ? {} : {height: 24}}, ...l); // an even height: in the middle of 40, nothing gets rounded up
+        // on the left: what is playing, otherwise the name of the window. Never both: with a video, they say the same thing
+        this.title = side ? null : txt('', {t: 13, p: 600});
+        const np = this.playing = nowPlaying(this.b, {title: !side, artist: true}), line = row({style: `spacing:9px;padding:0 ${side ? 0 : 9}px`, height: side ? 22 : 24}, ...np.parts), fn = new St.Widget({style_class: 'hover', opacity: 0, x: side ? -5 : 0, y: side ? -2 : -1});
+        for (const [c, offset] of [['WIDTH', side ? 10 : 0], ['HEIGHT', side ? 4 : 2]]) fn.add_constraint(new Clutter.BindConstraint({source: line, coordinate: Clutter.BindCoordinate[c], offset}));
+        const mu = this.media = button('', canvas({}, fn, line), np.click, {onHover: v => { np.hovered(v); animate(fn, {opacity: v ? 51 : 0}, 150, SMOOTH); }, x_align: CENTER, y_align: CENTER, accessible_name: np.name});
+        if (!side) mu.translation_x = -9; // the frame seen under the pointer overflows, the bars stay where an icon would be
+        const g = box(tap({icon: 'menu', onClick: () => state.toggle('launch')}), mu, this.title);
+        const cpu = side ? null : tap({icon: 'cpu'}), gpu = side ? null : tap({icon: 'gpu'}), cl = tap({icon: 'bell', dot: true, onClick: () => state.toggle('hist')});
         // network, sound and power: a single button that opens the controls, like GNOME's own
         const ir = ic('offline', 16), iv = ic('vol', 16), tv = side ? null : txt('', p), group = (side ? stack : row)({style: `spacing:${side ? 12 : 9}px`}, ir, iv, tv, ic('power', 16));
         const fr = new St.Widget({style_class: 'hover', opacity: 0, reactive: true, x: side ? -7 : -9, y: side ? -8 : -5}); // overflows the button without pushing its neighbors away
         for (const [c, offset] of [['WIDTH', side ? 14 : 18], ['HEIGHT', side ? 16 : 10]]) fr.add_constraint(new Clutter.BindConstraint({source: group, coordinate: Clutter.BindCoordinate[c], offset}));
         const re = button('', canvas({}, fr, group), () => state.toggle('cc'), {onScroll: d => sound.raise(d * 4), onHover: v => animate(fr, {opacity: v ? 51 : 0}, 150, SMOOTH), x_align: CENTER, y_align: CENTER, accessible_name: tr('Controls')});
-        const jo = txt('', {t: side ? 12 : 13, p: side ? 500 : 600, style_class: 'muted', css: side ? 'text-align:center' : ''}), hm = txt('', {t: side ? 15 : 13, p: 700, n: 1, css: side ? 'text-align:center' : ''});
+        const jo = txt('', {t: side ? 12 : 13, p: side ? 500 : 600, n: side ? 0 : 1, style_class: 'muted', css: side ? 'text-align:center' : ''}), hm = txt('', {t: side ? 15 : 13, p: 700, n: 1, css: side ? 'text-align:center' : ''});
         if (side) for (const x of [jo, hm]) { x.clutter_text.line_wrap = false; x.clutter_text.single_line_mode = false; x.x_align = CENTER; }
         const he = button('', side ? stack({style: 'spacing:3px'}, hm, jo) : row({style: 'spacing:9px'}, jo, hm), () => state.toggle('dash'), {y_align: CENTER, x_align: CENTER});
         this.slot = new St.Bin({y_align: CENTER, x_align: CENTER});
-        const d = box(this.slot, mu, cpu, gpu, re, cl, he); this.ends = [g, d];
+        const d = box(this.slot, cpu, gpu, re, cl, he); this.ends = [g, d];
         const attach = (a, end) => {
             for (const [axis, f] of [[Clutter.AlignAxis.X_AXIS, side ? .5 : end ? 1 : 0], [Clutter.AlignAxis.Y_AXIS, side ? end ? 1 : 0 : .5]]) a.add_constraint(new Clutter.AlignConstraint({source: this.dock, align_axis: axis, factor: f}));
-            if (side) a.translation_y = end ? -14 : 14; else a.translation_x = end ? -16 : 16;
+            if (side) a.translation_y = end ? -STRIP - 12 : 14; else a.translation_x = end ? -STRIP - 14 : 16;
             this.dock.add_child(a);
         };
         attach(g, false); attach(d, true);
-        const dS = () => { cpu?.update(pc(state.m.cpu)); if (gpu) { gpu.visible = (state.m.gpu ?? null) !== null; gpu.update(pc(state.m.gpu)); } }, dV = () => { iv.visible = sound.present; paint(iv, sound.icon); if (tv) { tv.visible = sound.present && !sound.muted; setText(tv, sound.text); } }, dR = () => paint(ir, network.icon), dM = () => { mu.visible = music.present; mu.update(music.title); mu.eq.setPlaying(music.playing); }, dN = () => { cl.update('', state.silent ? 'belloff' : 'bell'); cl.dot.visible = notifs.unread > 0; }, dH = () => { setText(jo, side ? state.dayMonth : state.day); setText(hm, side ? state.hm.replace(':', '\n') : state.hm); };
+        d.connect(side ? 'notify::height' : 'notify::width', () => { if (state.max && this.len) this.makeRoom(); });
+        const dS = () => { cpu?.update(pc(state.m.cpu)); if (gpu) { gpu.visible = (state.m.gpu ?? null) !== null; gpu.update(pc(state.m.gpu)); } }, dV = () => { iv.visible = sound.present; paint(iv, sound.icon); if (tv) { tv.visible = sound.present && !sound.muted; setText(tv, sound.text); } }, dR = () => paint(ir, network.icon), dM = () => { np.sync(); if (mu.visible !== music.present) { mu.visible = music.present; if (state.max) { mu.opacity = 0; animate(mu, {opacity: 255}, 250, SMOOTH); } this.retitle(); if (side) this.makeRoom(); } }, dN = () => { cl.update('', state.silent ? 'belloff' : 'bell'); cl.dot.visible = notifs.unread > 0; }, dH = () => { setText(jo, side ? state.dayMonth : state.day); setText(hm, side ? state.hm.replace(':', '\n') : state.hm); };
         for (const [o, s, f] of [[state, 'readings', dS], [sound, 'change', dV], [network, 'change', dR], [music, 'change', dM], [notifs, 'change', dN], [state, 'silent', dN], [state, 'time', dH]]) { watch(o, s, f); f(); }
         this.retitle();
     }
+    // ---- go to the desktop ----
+    /** Solid, a strip that runs to the corner of the screen, like on Windows. Floating, a small bubble in the same corner: a second click in the same place brings the windows back. */
+    buildDesk() {
+        const {b, state} = this, {side} = this, {W, H} = b, go = () => { state.close(); b.desktop.toggle(); }, name = {accessible_name: tr('Go to the desktop')};
+        const hovered = f => v => animate(f, {opacity: v ? 51 : 0}, 150, SMOOTH);
+        const line = new St.Widget({style: `background-color:${T.fg}`, opacity: 77, width: side ? 18 : 2, height: side ? 2 : 18}), f = new St.Widget({style_class: 'hover', style: 'border-radius:4px', opacity: 0, width: side ? 28 : 8, height: side ? 8 : 28});
+        const [l, h] = side ? [SOLID, STRIP] : [STRIP, SOLID]; line.set_position(side ? (l - 18) / 2 : 0, side ? 0 : (h - 18) / 2); f.set_position(side ? (l - 28) / 2 : 5, side ? 5 : (h - 28) / 2);
+        const strip = button('', canvas({width: l, height: h}, f, line), go, {...name, onHover: hovered(f), width: l, height: h, opacity: 0, visible: false});
+        for (const align_axis of [Clutter.AlignAxis.X_AXIS, Clutter.AlignAxis.Y_AXIS]) strip.add_constraint(new Clutter.AlignConstraint({source: this.dock, align_axis, factor: 1}));
+        this.dock.add_child(strip); this.ends.push(strip);
+
+        const Z = 52, left = state.pos === 'left', x = left ? 0 : W - Z, [bx, by, bl, bh] = snap(left ? 13 : W - Z, H - Z, 39, 39), g = new St.Widget({style_class: 'hover', style: 'border-radius:15px', opacity: 0, width: CELL, height: CELL});
+        const bubble = new St.Widget({style_class: 'taskbar', x: bx - x, y: by - H + Z, width: bl, height: bh}); this.deskIcon = ic('desk', 17);
+        g.set_position(left ? 16 : 3, 3); this.deskIcon.set_position(left ? 24 : 11, 11);
+        this.corner = button('', canvas({width: Z, height: Z}, bubble, g, this.deskIcon), go, {...name, onHover: hovered(g), x, y: H - Z, width: Z, height: Z, opacity: 0, visible: false});
+        b.root.add_child(cached(this.corner));
+    }
+    /** The corner bubble only shows up when there is something to set aside or to bring back; colored, it means windows are waiting. */
+    syncDesk(instant) {
+        const {state, b} = this, on = !state.max && !state.fullscreen && b.desktop.useful;
+        paint(this.deskIcon, 'desk', b.desktop.waiting.length && !b.desktop.windows.length ? T.ac : T.fg);
+        if (on === this.deskOn) return; this.deskOn = on; fade(this.corner, on, instant ? 0 : on ? 300 : 120, {delay: on && !instant ? 200 : 0});
+    }
+
     retitle() {
         const w = global.display.focus_window;
         if (w !== this.focus) { this.focus?.disconnectObject(this); this.focus = w; w?.connectObject('notify::title', () => this.retitle(), 'unmanaged', () => { this.focus = null; }, this); }
-        if (this.title) setText(this.title, w && w.window_type !== Meta.WindowType.DESKTOP ? w.title ?? '' : '');
+        if (this.title) { setText(this.title, w && w.window_type !== Meta.WindowType.DESKTOP ? w.title ?? '' : ''); this.title.visible = !this.media.visible && this.room > 60; }
     }
 }

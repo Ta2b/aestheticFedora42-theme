@@ -176,12 +176,12 @@ export function roundButton(glyph, onClick, {size = 18, side = 34} = {}) {
 }
 
 // ---- islands ----
-export function pill(children, {onClick, onScroll, square, active, spacing} = {}) {
+export function pill(children, {onClick, square, active, spacing, ...props} = {}) {
     const r = row({x_align: CENTER}, ...children);
     if (spacing) r.style = `spacing:${spacing}px`; else r.style = 'spacing:9px';
     const p = overlay({x_expand: true, y_expand: true}, T.dots && !active ? new St.Bin({x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.FILL, y_align: Clutter.ActorAlign.FILL, style: 'margin:1px 0', child: dots()}) : null, r);
     const c = `pill${square ? ' square' : ''}${active ? ' on' : ''}${onClick ? ' clickable' : ''}`;
-    const b = onClick ? button(c, p, onClick, {onScroll}) : new St.Bin({style_class: c, child: p}); markEnds(b);
+    const b = onClick ? button(c, p, onClick, props) : new St.Bin({style_class: c, child: p}); markEnds(b);
     b.height = 30; if (square) b.width = 30;
     b.y_align = CENTER;
     return b;

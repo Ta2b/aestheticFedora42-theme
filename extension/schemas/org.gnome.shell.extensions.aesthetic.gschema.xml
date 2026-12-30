@@ -8,6 +8,7 @@
     <key name="next-wallpaper" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;f']</default><summary>Next wallpaper</summary></key>
     <key name="next-style" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;t']</default><summary>Next style</summary></key>
     <key name="taskbar" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;b']</default><summary>Move the taskbar</summary></key>
+    <key name="desktop" type="as"><default>['&lt;Super&gt;d']</default><summary>Go to the desktop, then bring the windows back</summary></key>
     <key name="overview" type="as"><default>['&lt;Super&gt;w']</default><summary>GNOME overview</summary></key>
   </schema>
 </schemalist>

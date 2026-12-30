@@ -5,7 +5,7 @@
 .b-ink .pill.square { padding: 0; }
 .b-ink .pill.clickable:hover { background-color: #202022; }
 .b-ink .pill.on, .b-ink .pill.clickable:active { background-color: #eceae4; color: #121212; }
-.b-ink .pill .panel-button, .b-ink .end .panel-button { padding: 0; color: #eceae4; font-weight: 600; font-size: 13px; }
+.b-ink .pill .panel-button, .b-ink .end .panel-button { padding: 0; font-family: "Barlow Semi Condensed"; color: #eceae4; font-weight: 600; font-size: 13px; }
 .b-ink .school StLabel { font-family: "Barlow Semi Condensed"; font-feature-settings: "tnum"; font-weight: 600; }
 .b-ink .school .session-time { color: #a9a7a1; margin-left: 8px; }
 .b-ink .school .panel-status-menu-box { spacing: 0; padding: 0; }
@@ -53,7 +53,7 @@
 .b-bands .pill.square { padding: 0; }
 .b-bands .pill.clickable:hover { background-color: #3a3834; }
 .b-bands .pill.on, .b-bands .pill.clickable:active { background-color: #b0ab42; color: #1c1b16; }
-.b-bands .pill .panel-button, .b-bands .end .panel-button { padding: 0; color: #eee2c7; font-weight: 600; font-size: 13px; }
+.b-bands .pill .panel-button, .b-bands .end .panel-button { padding: 0; font-family: "Rubik"; color: #eee2c7; font-weight: 600; font-size: 13px; }
 .b-bands .school StLabel { font-family: "Rubik"; font-feature-settings: "tnum"; font-weight: 600; }
 .b-bands .school .session-time { color: #b5ab93; margin-left: 8px; }
 .b-bands .school .panel-status-menu-box { spacing: 0; padding: 0; }
@@ -101,7 +101,7 @@
 .b-sky .pill.square { padding: 0; }
 .b-sky .pill.clickable:hover { background-color: #25204a; }
 .b-sky .pill.on, .b-sky .pill.clickable:active { background-color: #ff7ab8; color: #1c1029; }
-.b-sky .pill .panel-button, .b-sky .end .panel-button { padding: 0; color: #e6e4ff; font-weight: 600; font-size: 13px; }
+.b-sky .pill .panel-button, .b-sky .end .panel-button { padding: 0; font-family: "Rubik"; color: #e6e4ff; font-weight: 600; font-size: 13px; }
 .b-sky .school StLabel { font-family: "Rubik"; font-feature-settings: "tnum"; font-weight: 600; }
 .b-sky .school .session-time { color: #aea8da; margin-left: 8px; }
 .b-sky .school .panel-status-menu-box { spacing: 0; padding: 0; }

@@ -1,5 +1,6 @@
 // Original icon paths, 24×24, stroke only. tools/icons.js turns them into broken lines for the extension.
 export const PATHS = {
+ "desk": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"M12 17v4M8.5 21h7\"/>",
  "chevron": "<path d=\"M15 5l-7 7 7 7\"/>",
  "sliders": "<path d=\"M4 8h9M19 8h1M4 16h1M11 16h9\"/><circle cx=\"16\" cy=\"8\" r=\"2.8\"/><circle cx=\"8\" cy=\"16\" r=\"2.8\"/>",
  "drive": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"3\"/><path d=\"M3 14h18M7 17h.01M11 17h.01\"/>",

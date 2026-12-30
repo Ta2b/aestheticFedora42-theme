@@ -118,6 +118,7 @@ export class Indicators {
     put(target, upright, spacing) {
         const {tray} = this;
         if (tray.get_parent() !== target) { this.leave(); target.add_child(tray); }
+        tray.height = upright ? -1 : 24; // even, like what is around it: each one lands right in the middle
         tray.orientation = this.apps.a.orientation = upright ? VERTICAL : HORIZONTAL; tray.style = `spacing:${spacing}px`;
         this.upright = upright; this.turn(0); paint(this.chevron, 'chevron', T.fg);
         for (const r of this.adopted) r.school?.put(upright);

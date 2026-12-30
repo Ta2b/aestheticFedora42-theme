@@ -11,7 +11,7 @@ for (const [s, t] of Object.entries(PALETTES)) {
     r('.pill.square', 'padding: 0');
     r('.pill.clickable:hover', `background-color: ${t.sf2}`);
     r('.pill.on, .pill.clickable:active', `background-color: ${t.on}`, `color: ${t.onf}`);
-    r('.pill .panel-button, .end .panel-button', 'padding: 0', `color: ${t.fg}`, 'font-weight: 600', 'font-size: 13px');
+    r('.pill .panel-button, .end .panel-button', 'padding: 0', `font-family: "${t.digits}"`, `color: ${t.fg}`, 'font-weight: 600', 'font-size: 13px');
     r('.school StLabel', `font-family: "${t.digits}"`, 'font-feature-settings: "tnum"', 'font-weight: 600');
     r('.school .session-time', `color: ${t.mut}`, 'margin-left: 8px');
     r('.school .panel-status-menu-box', 'spacing: 0', 'padding: 0');

@@ -12,6 +12,7 @@ export default {
     'Pin to taskbar': 'Épingler à la barre',
     'Close all': 'Tout fermer',
     'Close': 'Fermer',
+    'Go to the desktop': 'Aller au bureau',
     'Controls': 'Réglages',
     'now': 'maintenant',
     'Microphone off': 'Micro coupé',

@@ -19,6 +19,7 @@ import {forget} from './launcher.js';
 import {RoundedCorners} from './rounded-corners.js';
 import {Bluetooth, Brightness, Music, Network, Notifs, PowerMode, Sound} from './services.js';
 import {State} from './state.js';
+import {ShowDesktop} from './show-desktop.js';
 import {SOLID, Taskbar} from './taskbar.js';
 import * as terminal from './terminal.js';
 import {Veil} from './veil.js';
@@ -60,6 +61,7 @@ class Desktop {
         this.terminalDelay = new Delay(() => { if (terminal.isOn()) terminal.dress(state.style).catch(e => logError(e, 'Aesthetic: terminal')); }); // once the new style is on screen
         state.connect('style', () => this.terminalDelay.after(150)); this.terminalDelay.after(5000);
         state.connect('max', () => this.pauseDelay.after(700));
+        this.desktop = new ShowDesktop();
         this.holdUnredirect(true); this.windows(); this.mount(); this.bindKeys(); this.gnome();
         this.veil = new Veil(state, lm._startingUp ? this.base : null);
         this.engine.connect('image', () => this.veil.lift(250));
@@ -125,7 +127,7 @@ class Desktop {
             for (const w of ws.list_windows()) if (!w.minimized && !w.is_hidden() && w.window_type !== Meta.WindowType.DESKTOP) { if (w.fullscreen) fullscreen.add(w.get_monitor()); if (w.fullscreen || w.is_maximized()) coveredMonitors.add(w.get_monitor()); }
             this.covered = Main.layoutManager.monitors.every(m => coveredMonitors.has(m.index));
             this.holdUnredirect(!Main.layoutManager.monitors.every(m => fullscreen.has(m.index)));
-            this.state.setMaximized(coveredMonitors.has(p), fullscreen.has(p)); this.pauseDelay.after(this.covered ? 700 : 0);
+            this.state.setMaximized(coveredMonitors.has(p), fullscreen.has(p)); this.taskbar?.syncDesk(); this.pauseDelay.after(this.covered ? 700 : 0);
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -145,7 +147,7 @@ class Desktop {
     // ---- shortcuts ----
     bindKeys() {
         const {state} = this, wm = Main.wm, reg = this.settings = this.ext.getSettings(), centered = f => () => { lastTouch.x = lastTouch.y = .5; f(); };
-        const l = {launcher: () => state.toggle('launch'), controls: () => state.toggle('cc'), notifications: () => state.toggle('hist'), dashboard: () => state.toggle('dash'), 'next-wallpaper': centered(() => state.step(1)), 'next-style': centered(() => state.cycle('style')), taskbar: () => state.cycle('pos'), 'overview': () => this.overview()};
+        const l = {launcher: () => state.toggle('launch'), controls: () => state.toggle('cc'), notifications: () => state.toggle('hist'), dashboard: () => state.toggle('dash'), 'next-wallpaper': centered(() => state.step(1)), 'next-style': centered(() => state.cycle('style')), taskbar: () => state.cycle('pos'), desktop: () => { state.close(); this.desktop.toggle(); }, 'overview': () => this.overview()};
         // GNOME actions bound to the same keys stay quiet while the extension is on
         this.restores = [];
         const shell = new Gio.Settings({schema_id: 'org.gnome.shell.keybindings'});
@@ -159,6 +161,7 @@ class Desktop {
         Meta.keybindings_set_custom_handler('activate-window-menu', l.launcher); wm.allowKeybinding('activate-window-menu', EVERYWHERE);
         this.restores.push(() => { Meta.keybindings_set_custom_handler('activate-window-menu', null); wm.allowKeybinding('activate-window-menu', NORMAL); });
         for (const [n, f] of Object.entries(l)) { wm.addKeybinding(n, reg, U, EVERYWHERE, f); this.restores.push(() => wm.removeKeybinding(n)); }
+        Meta.keybindings_set_custom_handler('show-desktop', l.desktop); this.restores.push(() => Meta.keybindings_set_custom_handler('show-desktop', null));
         // Super alone: the launcher, instead of the overview
         const d = global.display, id = GObject.signal_handler_find(d, {signalId: 'overlay-key'});
         if (id) { GObject.signal_handler_block(d, id); this.restores.push(() => GObject.signal_handler_unblock(d, id)); }

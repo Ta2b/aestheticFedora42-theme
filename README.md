@@ -66,6 +66,7 @@ Each style has its own prompt: a caption box cut at an angle for Ink, a striped 
 | Super+Shift+F | next wallpaper |
 | Super+Shift+T | next style |
 | Super+Shift+B | taskbar at the bottom, on the left, on the right |
+| Super+D, or the end of the taskbar | go to the desktop by minimizing every window, then bring them back |
 | Super+W | GNOME overview |
 | Super+1 to 9 | taskbar app |
 
