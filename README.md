@@ -33,7 +33,23 @@ aesthetic stop                           # go back to your usual GNOME and its e
 aesthetic start                          # bring the theme back
 aesthetic remove                         # remove everything, including the wallpapers you added
 aesthetic status
+aesthetic terminal on                    # dress the Ghostty terminal too, see below
 ```
+
+### Terminal
+
+If [Ghostty](https://ghostty.org) 1.2 or newer is installed, it can dress like the desktop: colors, font, outline, title bar and prompt all follow the style, including in the windows already open.
+
+![The terminal in the three styles](screenshots/terminal.webp)
+
+```sh
+aesthetic terminal on
+aesthetic terminal off   # Ghostty as it was before
+```
+
+This adds one line to Ghostty's configuration, and your own settings there keep the last word. The prompt needs [Starship](https://starship.rs) to be active in your shell; its configuration file is not touched.
+
+### Shortcuts
 
 | Shortcut | What it does |
 |---|---|

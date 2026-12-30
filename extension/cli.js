@@ -4,6 +4,7 @@ import GLib from 'gi://GLib';
 import System from 'system';
 
 import {BEFORE, remember, without} from './conflicts.js';
+import {FOLDER as TERMINAL, isOn, turnOff, turnOn} from './terminal.js';
 import {PERSONAL, add, forget, own} from './wallpapers.js';
 
 const UUID = 'aesthetic@ta2b', HERE = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
@@ -54,8 +55,8 @@ function stop() {
     if (exists(BEFORE)) GLib.unlink(BEFORE);
     print('GNOME is back to how it was.');
 }
-function remove() {
-    stop(); GLib.usleep(800000); // time for GNOME to close the extension
+async function remove() {
+    stop(); if (isOn()) await turnOff(); GLib.usleep(800000); // time for GNOME to close the extension
     run('rm', '-rf', TARGET, FONTS, CONFIG, PERSONAL);
     if (isLink(LINK) && GLib.file_read_link(LINK) === `${TARGET}/aesthetic`) GLib.unlink(LINK);
     run('fc-cache', `${DATA}/fonts`);
@@ -66,13 +67,24 @@ function status() {
     print(`installed: ${yes(exists(`${TARGET}/metadata.json`))}\nenabled: ${yes(l.includes(UUID))}\npaused extensions: ${paused.join(', ') || 'none'}`);
 }
 
+/** aesthetic terminal on | off: Ghostty in the colors of the style, or as it was before. */
+async function terminal() {
+    const last = ARGV[1];
+    if (last === 'on') {
+        if (!GLib.find_program_in_path('ghostty')) throw new Error('Ghostty is not installed on this PC');
+        await turnOn(currentStyle()); print('Ghostty now follows the style of the desktop. New windows show everything, open ones only the colors.');
+    } else if (last === 'off') { await turnOff(); run('rm', '-rf', TERMINAL); print('Ghostty is back to how it was. Open a new window to get your own prompt again.'); }
+    else print(`terminal: ${isOn() ? 'on' : 'off'}\nusage: aesthetic terminal on | off`);
+}
+
 const STYLES = ['ink', 'bands', 'sky'];
+function currentStyle() { try { return STYLES.find(s => s === readJson(`${CONFIG}/settings.json`).style) ?? 'ink'; } catch { return 'ink'; } }
 /** aesthetic add image.jpg [more images] [style]: without a style, the one on screen. */
 function addImages() {
     const l = ARGV.slice(1), last = l.at(-1) ?? ''; let style = !exists(last) && STYLES.find(s => s === last.toLowerCase());
-    if (style) l.pop(); else try { style = STYLES.find(s => s === readJson(`${CONFIG}/settings.json`).style); } catch { /* first time */ }
+    if (style) l.pop(); else style = currentStyle();
     if (!l.length) throw new Error('which image? For example: aesthetic add ~/Pictures/beach.jpg sky');
-    for (const f of l) print(`Wallpaper added: ${add(f, style || 'ink')}`);
+    for (const f of l) print(`Wallpaper added: ${add(f, style)}`);
 }
 /** aesthetic forget title: removes an added wallpaper. Without a title, lists them. */
 function forgetTitle() {
@@ -82,6 +94,6 @@ function forgetTitle() {
     print('Wallpaper removed.');
 }
 
-const f = {install, start, stop, remove, status, add: addImages, forget: forgetTitle}[ARGV[0]];
-if (!f) { print('usage: aesthetic start | stop | remove | status | add image.jpg [ink|bands|sky] | forget [title]'); System.exit(2); }
-try { f(); } catch (e) { printerr(`aesthetic: ${e.message}`); System.exit(1); }
+const f = {install, start, stop, remove, status, add: addImages, forget: forgetTitle, terminal}[ARGV[0]];
+if (!f) { print('usage: aesthetic start | stop | remove | status | add image.jpg [ink|bands|sky] | forget [title] | terminal on|off'); System.exit(2); }
+try { await f(); } catch (e) { printerr(`aesthetic: ${e.message}`); System.exit(1); }

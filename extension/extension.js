@@ -20,6 +20,7 @@ import {RoundedCorners} from './rounded-corners.js';
 import {Bluetooth, Brightness, Music, Network, Notifs, PowerMode, Sound} from './services.js';
 import {State} from './state.js';
 import {SOLID, Taskbar} from './taskbar.js';
+import * as terminal from './terminal.js';
 import {Veil} from './veil.js';
 import {T, canvas, Delay, fade, lastTouch, setPalette, setScale, Warmup} from './widgets.js';
 
@@ -56,6 +57,8 @@ class Desktop {
         state.connect('mode', () => this.keyboard()); state.connect('panel', () => this.keyboard());
         // changing the style or the edge: everything is rebuilt at once, in the same place
         state.connect('style', () => this.mount()); state.connect('pos', () => this.mount()); state.connect('catalogue', () => this.mount());
+        this.terminalDelay = new Delay(() => { if (terminal.isOn()) terminal.dress(state.style).catch(e => logError(e, 'Aesthetic: terminal')); }); // once the new style is on screen
+        state.connect('style', () => this.terminalDelay.after(150)); this.terminalDelay.after(5000);
         state.connect('max', () => this.pauseDelay.after(700));
         this.holdUnredirect(true); this.windows(); this.mount(); this.bindKeys(); this.gnome();
         this.veil = new Veil(state, lm._startingUp ? this.base : null);
@@ -200,7 +203,7 @@ class Desktop {
         this.inj.clear(); Main.overview.disconnectObject(this); lm.disconnectObject(this); global.display.disconnectObject(this); global.workspace_manager.disconnectObject(this);
         for (const a of global.get_window_actors()) a.meta_window?.disconnectObject(this);
         if (this.laterId) global.compositor.get_laters().remove(this.laterId);
-        this.pauseDelay.stop();
+        this.pauseDelay.stop(); this.terminalDelay.stop();
         if (this.grab) { Main.popModal(this.grab); this.grab = null; }
         this.veil.lift(0); this.unmount();
         this.indicators.destroy();
