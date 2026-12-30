@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.bureau" path="/org/gnome/shell/extensions/bureau/">
+    <key name="lanceur" type="as"><default>['&lt;Alt&gt;space']</default><summary>Ouvrir le lanceur (la touche Super seule l'ouvre aussi)</summary></key>
+    <key name="centre" type="as"><default>['&lt;Super&gt;c']</default><summary>Centre de réglages</summary></key>
+    <key name="notifications" type="as"><default>['&lt;Super&gt;n']</default><summary>Notifications</summary></key>
+    <key name="tableau" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;d']</default><summary>Tableau de bord</summary></key>
+    <key name="fond-suivant" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;f']</default><summary>Fond d'écran suivant</summary></key>
+    <key name="style-suivant" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;s']</default><summary>Style suivant</summary></key>
+    <key name="barre" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;b']</default><summary>Déplacer la barre</summary></key>
+    <key name="vue-ensemble" type="as"><default>['&lt;Super&gt;w']</default><summary>Vue d'ensemble de GNOME</summary></key>
+  </schema>
+</schemalist>

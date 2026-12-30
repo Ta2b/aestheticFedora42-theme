@@ -1,0 +1,14 @@
+{
+  "uuid": "bureau@ta2b",
+  "name": "Bureau",
+  "description": "Frame, notch, islands, bubble taskbar and live wallpapers, in three night styles.",
+  "shell-version": [
+    "50"
+  ],
+  "settings-schema": "org.gnome.shell.extensions.bureau",
+  "url": "https://github.com/Ta2b/aestheticFedora42-theme",
+  "session-modes": [
+    "user",
+    "classic"
+  ]
+}
