@@ -7,7 +7,7 @@ const HOME = GLib.get_home_dir(), DATA = `${HOME}/.local/share`, BIN = `${HOME}/
 const THEME = 'Rosepine-B-LB-Dark', USER_THEME = 'user-theme@gnome-shell-extensions.gcampax.github.com';
 /** In the order GNOME starts them. */
 const COMPANIONS = [USER_THEME, 'rounded-window-corners@fxgn', 'tilingshell@ferrarodomenico.com', 'transparent-window-moving@noobsai.github.com', 'pip-on-top@rafostar.github.com'];
-const PINNED = ['org.gnome.Nautilus.desktop', 'org.mozilla.firefox.desktop', 'com.mitchellh.ghostty.desktop', 'com.microsoft.VSCode.desktop'];
+const GHOSTTY = 'com.mitchellh.ghostty.desktop', PINNED = ['org.gnome.Nautilus.desktop', 'org.mozilla.firefox.desktop', GHOSTTY, 'com.microsoft.VSCode.desktop'];
 const INTERFACE = 'org.gnome.desktop.interface', WM = 'org.gnome.desktop.wm.keybindings';
 const SETTINGS = [
     [INTERFACE, 'color-scheme', "'prefer-dark'"], [INTERFACE, 'accent-color', "'teal'"], [INTERFACE, 'gtk-theme', `'${THEME}'`], [INTERFACE, 'enable-hot-corners', 'false'],
@@ -74,7 +74,7 @@ function settings(id) {
 }
 function wanted(shellSettings) {
     const apps = shellSettings.get_strv('favorite-apps'), there = PINNED.filter(a => GioUnix.DesktopAppInfo.new(a) || apps.includes(a));
-    return [...SETTINGS, ['org.gnome.shell', 'favorite-apps', JSON.stringify([...there, ...apps.filter(a => !there.includes(a) && a !== 'org.gnome.Ptyxis.desktop')])]];
+    return [...SETTINGS, ['org.gnome.shell', 'favorite-apps', JSON.stringify([...there, ...apps.filter(a => !there.includes(a) && !(a === 'org.gnome.Ptyxis.desktop' && there.includes(GHOSTTY)))])]];
 }
 /** Turns everything on. A setting changed by hand since then is left alone. */
 export function apply() {

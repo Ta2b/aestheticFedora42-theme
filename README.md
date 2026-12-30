@@ -34,7 +34,7 @@ Then log out and back in: GNOME only picks up new extensions at that point. It t
 | Desktop | adds the extension, its fonts, its wallpapers and the `aesthetic` command. The extensions that fill the same spot (Dash to Dock, Dash to Panel, Ubuntu Dock, ArcMenu, Open Bar, Top Bar Organizer, Rezmon) are paused |
 | Extensions | adds and turns on User Themes, Rounded Window Corners, Tiling Shell, Transparent Window Moving and PiP on Top. Yours stay on |
 | Look | Rosé Pine theme for windows, dark mode, teal accent, Roboto and Roboto Mono, minimize and maximize buttons, no hot corner |
-| Taskbar | Files, Firefox, Ghostty and VS Code first, then the apps you had pinned. The default terminal gives its place to Ghostty |
+| Taskbar | Files, Firefox, Ghostty and VS Code first, then the apps you had pinned. GNOME's terminal gives its place to Ghostty, if it is installed |
 | Shortcuts | Super+Shift+S takes a screenshot, like on Windows, and Alt+Tab goes through windows instead of apps |
 | Ghostty | one line in its configuration, and the icon of GNOME's terminal. If your login shell is not Bash, Ghostty opens Bash; the login shell itself does not change |
 | Bash | two lines at the end of `~/.bashrc`, and [ble.sh](https://github.com/akinomyoga/ble.sh). [Starship](https://starship.rs) and [fzf](https://github.com/junegunn/fzf) are downloaded from their official releases, and checked, if you do not have them |
@@ -49,7 +49,7 @@ If you only want the desktop, without the terminal, the shell, the extensions an
 
 ### Outside 42
 
-It works on any x86_64 PC with GNOME 50 on Wayland and a Vulkan driver. The wallpaper program is provided ready to run for systems with glibc 2.43 or newer, such as Fedora 44. Elsewhere, `install.sh` compiles it, which requires [Rust](https://rustup.rs). Ghostty has to be 1.2 or newer; without it, the terminal part is skipped. The shell also uses eza and bat when they are there, as they are at 42.
+It works on any x86_64 PC with GNOME 50 on Wayland and a Vulkan driver. The wallpaper program is provided ready to run for systems with glibc 2.43 or newer, such as Fedora 44. Elsewhere, `install.sh` compiles it, which requires [Rust](https://rustup.rs). Ghostty has to be 1.2 or newer; without it, the script says so, skips the terminal part and leaves GNOME's terminal in the taskbar. The shell also uses eza and bat when they are there, as they are at 42.
 
 ## Use
 

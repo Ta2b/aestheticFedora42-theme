@@ -42,5 +42,8 @@ case " $* " in *" --desktop-only "*) ;; *)
 esac
 
 sh extension/aesthetic install "$@"
+case " $* " in *" --desktop-only "*) ;; *)
+    command -v ghostty >/dev/null || echo "Ghostty is missing, so the terminal keeps its usual look. Install it (https://ghostty.org), then run ./install.sh again." ;;
+esac
 echo 'Next: "aesthetic stop" brings your previous GNOME back, "aesthetic remove" removes everything.'
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "(~/.local/bin is not in your PATH: use ~/.local/bin/aesthetic)" ;; esac
