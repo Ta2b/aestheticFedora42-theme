@@ -17,4 +17,4 @@ echo "3. back to regular GNOME, from the launcher"; "$HERE/ext.sh" "$D" "b.leave
 echo "4. start again"; b "$D/home/.local/bin/aesthetic" start; sleep 2; list
 echo "5. remove"; b "$D/home/.local/bin/aesthetic" remove; sleep 1; list
 [ ! -f "$D/config/ghostty/config.ghostty" ] || { echo "terminal settings after removal:"; cat "$D/config/ghostty/config.ghostty"; }
-echo "left behind:"; find "$D/home/" "$D/data" "$D/config" -follow -iname "*aesthetic*" -not -path "*test@aesthetic*" 2>/dev/null; diff <(grep enabled "$D/before" | tr -d ' ') <(grep enabled "$D/config/glib-2.0/settings/keyfile" | tr -d ' ') && echo "list of extensions identical to the start"
+echo "left behind:"; find "$D/home/" "$D/data" "$D/config" -follow \( -iname "*aesthetic*" -o -iname "*ghostty*.svg" \) -not -path "*test@aesthetic*" 2>/dev/null; diff <(grep enabled "$D/before" | tr -d ' ') <(grep enabled "$D/config/glib-2.0/settings/keyfile" | tr -d ' ') && echo "list of extensions identical to the start"

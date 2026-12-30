@@ -89,14 +89,36 @@ export function reload() {
 const CONFIG = GLib.build_filenamev([GLib.get_user_config_dir(), 'ghostty', 'config.ghostty']), OLD = GLib.build_filenamev([GLib.get_user_config_dir(), 'ghostty', 'config']);
 const LINE = `theme = ${THEME}`, NOTE = '# Colors of the desktop, added by "aesthetic terminal on" and removed by "aesthetic terminal off".';
 const without = text => text.split('\n').filter(l => l !== LINE && l !== NOTE).join('\n');
+/** Ghostty wears the icon of GNOME's own terminal, the one of this PC. GNOME looks in the home folder first: a link there is enough, in every size Ghostty has. */
+const ICONS = GLib.build_filenamev([GLib.get_user_data_dir(), 'icons', 'hicolor']), GNOME = ['org.gnome.Ptyxis.svg', 'org.gnome.Terminal.svg', 'org.gnome.Console.svg'];
+const LINKS = ['scalable', ...[16, 32, 128, 256, 512, 1024].flatMap(n => [`${n}x${n}`, `${n}x${n}@2`])].map(d => `${ICONS}/${d}/apps/com.mitchellh.ghostty.svg`);
+const isLink = f => GLib.file_test(f, GLib.FileTest.IS_SYMLINK), isOurs = f => isLink(f) && GNOME.includes(GLib.path_get_basename(GLib.file_read_link(f)));
+/** Programs look for new icons only when the date of this folder changes. */
+function iconsChanged() {
+    const d = Gio.File.new_for_path(ICONS), k = Gio.FILE_ATTRIBUTE_TIME_MODIFIED, last = d.query_info(k, Gio.FileQueryInfoFlags.NONE, null).get_attribute_uint64(k);
+    d.set_attribute_uint64(k, Math.max(Math.floor(Date.now() / 1000), last + 1), Gio.FileQueryInfoFlags.NONE, null);
+}
+function showIcon() {
+    const icon = GNOME.flatMap(n => GLib.get_system_data_dirs().map(d => GLib.build_filenamev([d, 'icons', 'hicolor', 'scalable', 'apps', n]))).find(f => GLib.file_test(f, GLib.FileTest.EXISTS));
+    const missing = icon ? LINKS.filter(f => !isLink(f) && !GLib.file_test(f, GLib.FileTest.EXISTS)) : []; if (!missing.length) return;
+    for (const f of missing) { GLib.mkdir_with_parents(GLib.path_get_dirname(f), 0o755); Gio.File.new_for_path(f).make_symbolic_link(icon, null); }
+    iconsChanged();
+}
+function hideIcon() {
+    const ours = LINKS.filter(isOurs); if (!ours.length) return;
+    for (const f of ours) { const d = GLib.path_get_dirname(f); GLib.unlink(f); if (GLib.rmdir(d) === 0) GLib.rmdir(GLib.path_get_dirname(d)); } // a folder that holds something else stays
+    iconsChanged();
+}
+
 /** One line in Ghostty's own configuration points to our theme. Everything else in it stays as it was, and wins over the theme. */
 export function turnOn(style) {
     const file = !GLib.file_test(CONFIG, GLib.FileTest.EXISTS) && GLib.file_test(OLD, GLib.FileTest.EXISTS) ? OLD : CONFIG, before = read(file), text = without(before);
-    GLib.mkdir_with_parents(GLib.path_get_dirname(file), 0o755); dress(style);
+    GLib.mkdir_with_parents(GLib.path_get_dirname(file), 0o755); dress(style); showIcon();
     write(file, `${text}${text && !text.endsWith('\n') ? '\n' : ''}${NOTE}\n${LINE}\n`);
     return reload();
 }
 export function turnOff() {
+    hideIcon();
     for (const f of [CONFIG, OLD]) { const t = read(f), n = without(t); if (n !== t) write(f, n); }
     return reload();
 }
