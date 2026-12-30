@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.aesthetic" path="/org/gnome/shell/extensions/aesthetic/">
+    <key name="launcher" type="as"><default>['&lt;Alt&gt;space']</default><summary>Open the launcher (the Super key alone opens it too)</summary></key>
+    <key name="controls" type="as"><default>['&lt;Super&gt;c']</default><summary>Controls</summary></key>
+    <key name="notifications" type="as"><default>['&lt;Super&gt;n']</default><summary>Notifications</summary></key>
+    <key name="dashboard" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;d']</default><summary>Dashboard</summary></key>
+    <key name="next-wallpaper" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;f']</default><summary>Next wallpaper</summary></key>
+    <key name="next-style" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;s']</default><summary>Next style</summary></key>
+    <key name="taskbar" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;b']</default><summary>Move the taskbar</summary></key>
+    <key name="overview" type="as"><default>['&lt;Super&gt;w']</default><summary>GNOME overview</summary></key>
+  </schema>
+</schemalist>

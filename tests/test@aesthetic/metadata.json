@@ -1,0 +1,1 @@
+{"uuid": "test@aesthetic", "name": "Test", "description": "Commands for the test GNOME", "shell-version": ["50"], "url": "", "session-modes": ["user", "unlock-dialog", "gdm"]}

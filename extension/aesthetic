@@ -1,0 +1,5 @@
+#!/bin/sh
+# The settings are those of the GNOME session, even if the terminal has changed XDG_CONFIG_HOME.
+C=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^XDG_CONFIG_HOME=//p')
+if [ -n "$C" ]; then export XDG_CONFIG_HOME="$C"; else unset XDG_CONFIG_HOME; fi
+exec gjs -m "$(dirname "$(readlink -f "$0")")/cli.js" "$@"
