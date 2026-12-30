@@ -4,6 +4,7 @@ import GLib from 'gi://GLib';
 import System from 'system';
 
 import {BEFORE, remember, without} from './conflicts.js';
+import {apply, isSetUp, restore, setList, setUp, takeDown} from './setup.js';
 import {FOLDER as TERMINAL, isOn, turnOff, turnOn} from './terminal.js';
 import {PERSONAL, add, forget, own} from './wallpapers.js';
 
@@ -15,10 +16,11 @@ const readJson = f => JSON.parse(new TextDecoder().decode(GLib.file_get_contents
 const run = (...a) => { const p = Gio.Subprocess.new(a, Gio.SubprocessFlags.NONE); p.wait(null); if (!p.get_successful()) throw new Error(`${a[0]} failed`); };
 const shell = () => new Gio.Settings({schema_id: 'org.gnome.shell'});
 const enabled = s => s.get_strv('enabled-extensions');
-function enable(s, l) { if (!s.set_strv('enabled-extensions', l)) throw new Error('GNOME refuses to change the list of extensions'); Gio.Settings.sync(); }
+function enable(s, l) { setList(s, l); Gio.Settings.sync(); }
 
-/** Copies to a folder next to the target, then swaps: an update cut short leaves nothing broken. */
-function install() {
+/** aesthetic install [--desktop-only]. Copies to a folder next to the target, then swaps: an update cut short leaves nothing broken. */
+async function install() {
+    const whole = !ARGV.includes('--desktop-only');
     const source = exists(`${HERE}/../engine/Cargo.toml`) ? GLib.path_get_dirname(HERE) : null;
     if (!source) throw new Error('run it from the project folder: ./install.sh');
     const engine = [`${source}/aesthetic-engine`, `${source}/engine/target/release/aesthetic-engine`].find(exists);
@@ -33,7 +35,9 @@ function install() {
     run('rm', '-rf', TARGET); run('mv', fresh, TARGET);
     run('cp', '-r', `${source}/fonts/.`, FONTS); run('fc-cache', FONTS);
     if (!exists(LINK) || isLink(LINK)) run('ln', '-sfn', `${TARGET}/aesthetic`, LINK);
+    if (whole) setUp(source);
     start();
+    if (whole && GLib.find_program_in_path('ghostty')) await turnOn(currentStyle());
 }
 function isKnown() {
     try { return Gio.DBus.session.call_sync('org.gnome.Shell', '/org/gnome/Shell', 'org.gnome.Shell.Extensions', 'GetExtensionInfo', new GLib.Variant('(s)', [UUID]), null, Gio.DBusCallFlags.NONE, 2000, null).deepUnpack()[0].uuid !== undefined; } catch { return false; }
@@ -44,11 +48,13 @@ function start() {
     if (off.includes(UUID)) s.set_strv('disabled-extensions', off.filter(u => u !== UUID));
     // GNOME already knows the extension: everything changes at once. Otherwise the open session stays as it is, and conflicts are handled at the next one.
     if (isKnown()) { remember(l, UUID); enable(s, without(l, UUID)); } else enable(s, [UUID, ...l.filter(u => u !== UUID)]);
+    if (isSetUp()) apply();
     if (s.get_boolean('disable-user-extensions')) print('Warning: extensions are turned off in GNOME (Extensions app).');
     print('Ready. If it does not show up right away, log out and back in.');
 }
 /** The desktop goes away, and the extensions it had paused come back. */
 function stop() {
+    if (isSetUp()) restore();
     const s = shell(), l = enabled(s).filter(u => u !== UUID); let before = [];
     try { before = readJson(BEFORE); } catch { /* nothing had been paused */ }
     enable(s, [...before, ...l.filter(u => !before.includes(u))]);
@@ -56,7 +62,9 @@ function stop() {
     print('GNOME is back to how it was.');
 }
 async function remove() {
-    stop(); if (isOn()) await turnOff(); GLib.usleep(800000); // time for GNOME to close the extension
+    stop(); if (isOn()) await turnOff();
+    GLib.usleep(1500000); // time for GNOME to close the extensions, which save their settings until the end
+    if (isSetUp()) takeDown();
     run('rm', '-rf', TARGET, FONTS, CONFIG, PERSONAL);
     if (isLink(LINK) && GLib.file_read_link(LINK) === `${TARGET}/aesthetic`) GLib.unlink(LINK);
     run('fc-cache', `${DATA}/fonts`);
@@ -64,7 +72,7 @@ async function remove() {
 }
 function status() {
     const l = enabled(shell()), yes = v => v ? 'yes' : 'no', paused = exists(BEFORE) ? readJson(BEFORE).filter(u => !l.includes(u)) : [];
-    print(`installed: ${yes(exists(`${TARGET}/metadata.json`))}\nenabled: ${yes(l.includes(UUID))}\npaused extensions: ${paused.join(', ') || 'none'}`);
+    print(`installed: ${yes(exists(`${TARGET}/metadata.json`))}\nenabled: ${yes(l.includes(UUID))}\npaused extensions: ${paused.join(', ') || 'none'}\nterminal, shell and GNOME settings: ${yes(isSetUp())}`);
 }
 
 /** aesthetic terminal on | off: Ghostty in the colors of the style, or as it was before. */
@@ -78,7 +86,7 @@ async function terminal() {
 }
 
 const STYLES = ['ink', 'bands', 'sky'];
-function currentStyle() { try { return STYLES.find(s => s === readJson(`${CONFIG}/settings.json`).style) ?? 'ink'; } catch { return 'ink'; } }
+function currentStyle() { try { return STYLES.find(s => s === readJson(`${CONFIG}/settings.json`).style) ?? 'sky'; } catch { return 'sky'; } }
 /** aesthetic add image.jpg [more images] [style]: without a style, the one on screen. */
 function addImages() {
     const l = ARGV.slice(1), last = l.at(-1) ?? ''; let style = !exists(last) && STYLES.find(s => s === last.toLowerCase());

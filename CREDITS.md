@@ -1,8 +1,30 @@
 # Credits
 
+## Included software
+
+Copies of these projects are in `setup/`. They keep their own licenses, whose texts are in `setup/licenses/` and `setup/blesh/licenses/`.
+
+| Project | Version | License |
+|---|---|---|
+| [User Themes](https://gitlab.gnome.org/GNOME/gnome-shell-extensions) | 50.4 | GPL 2.0 or later |
+| [Rounded Window Corners Reborn](https://github.com/flexagoon/rounded-window-corners) | 25 | GPL 3.0 |
+| [Tiling Shell](https://github.com/domferr/tilingshell) | 18.0 | GPL 3.0 |
+| [Transparent Window Moving](https://github.com/Noobsai/transparent-window-moving) | 22 | GPL 3.0 |
+| [PiP on Top](https://github.com/Rafostar/gnome-shell-extension-pip-on-top) | 13 | GPL 2.0 |
+| [Rosé Pine GTK Theme](https://github.com/Fausto-Korpsvart/Rose-Pine-GTK-Theme) | Rosepine-B-LB-Dark | GPL 3.0 |
+| [ble.sh](https://github.com/akinomyoga/ble.sh) | 0.4.0-devel4+d81fd54 | BSD 3-Clause |
+
+The script downloads [Starship](https://github.com/starship/starship) 1.25.0 (ISC) and [fzf](https://github.com/junegunn/fzf) 0.74.4 (MIT) from their official releases.
+
+## Fonts
+
+Barlow Semi Condensed, Rubik, Zen Maru Gothic, JetBrains Mono, Roboto and Roboto Mono, under the SIL Open Font License 1.1. Authors and license are written in each file.
+
+## Wallpapers
+
 The 48 original images come from Wallhaven and belong to their authors. They were cut into layers and animated for this project.
 
-## Ink
+### Ink
 
 | Wallpaper | Original |
 |---|---|
@@ -24,7 +46,7 @@ The 48 original images come from Wallhaven and belong to their authors. They wer
 | Village at night | [wallhaven.cc/w/l869ry](https://wallhaven.cc/w/l869ry) |
 | Street lamps | [wallhaven.cc/w/gpyzvq](https://wallhaven.cc/w/gpyzvq) |
 
-## Bands
+### Bands
 
 | Wallpaper | Original |
 |---|---|
@@ -35,7 +57,7 @@ The 48 original images come from Wallhaven and belong to their authors. They wer
 | City and sun | [wallhaven.cc/w/1kvqr1](https://wallhaven.cc/w/1kvqr1) |
 | Orange city | [wallhaven.cc/w/ly3gmr](https://wallhaven.cc/w/ly3gmr) |
 
-## Sky
+### Sky
 
 | Wallpaper | Original |
 |---|---|

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Installs or updates aestheticFedora42-theme in the home folder, no admin rights needed.
-# usage: git clone <repository address> && cd <folder> && ./install.sh        to remove everything: aesthetic remove
+# Installs or updates aestheticFedora42-theme in the home folder, no admin rights needed: the desktop, the terminal, the shell and the GNOME settings that go with them.
+# usage: git clone <repository address> && cd <folder> && ./install.sh [--desktop-only]        to remove everything: aesthetic remove
 set -eu
 cd "$(dirname "$(readlink -f "$0")")"
 fail() { printf 'Installation stopped: %s\n' "$1" >&2; exit 1; }
@@ -27,6 +27,20 @@ if ! works aesthetic-engine; then
     cp engine/target/release/aesthetic-engine aesthetic-engine
 fi
 
-sh extension/aesthetic install
+# the prompt and the fuzzy finder, which the school does not provide: straight from their authors, and checked
+get() { # name, address, checksum
+    { command -v "$1" >/dev/null || [ -x "$HOME/.local/bin/$1" ] || [ -x "downloads/$1" ]; } && return 0
+    echo "Downloading $1..."; mkdir -p downloads
+    if ! { curl -fsSL --retry 2 --max-time 120 -o downloads/archive "$2" && echo "$3  downloads/archive" | sha256sum -c --status && tar -xzf downloads/archive -C downloads "$1"; }; then
+        rm -f "downloads/$1"; echo "Warning: $1 could not be downloaded, the terminal does without it for now. To try again: ./install.sh"
+    fi
+    rm -f downloads/archive
+}
+case " $* " in *" --desktop-only "*) ;; *)
+    get starship https://github.com/starship/starship/releases/download/v1.25.0/starship-x86_64-unknown-linux-musl.tar.gz 0169f187e927a0ee9abf41bb80e316717fea6e37e404267bca5134c6ea10c0ed
+    get fzf https://github.com/junegunn/fzf/releases/download/v0.74.4/fzf-0.74.4-linux_amd64.tar.gz 05e6813a337cc722c3ed07e54a764b75cc5d671e2e60459db0ba696ee5fa7504 ;;
+esac
+
+sh extension/aesthetic install "$@"
 echo 'Next: "aesthetic stop" brings your previous GNOME back, "aesthetic remove" removes everything.'
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "(~/.local/bin is not in your PATH: use ~/.local/bin/aesthetic)" ;; esac

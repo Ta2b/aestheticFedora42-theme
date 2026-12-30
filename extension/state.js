@@ -11,7 +11,7 @@ import {Delay, lastTouch, noteTouch} from './widgets.js';
 
 const FILE = GLib.build_filenamev([GLib.get_user_config_dir(), 'aesthetic', 'settings.json']);
 /** Wallpapers shown the first time, one per style. */
-const DEFAULT_PICKS = {ink: '3lmrl3', bands: '1kvqr1', sky: '96w8e8'};
+const DEFAULT_PICKS = {ink: 'qze3r7', bands: '1kvqr1', sky: '96w8e8'};
 const POSITIONS = ['bottom', 'left', 'right'];
 const date = o => new Intl.DateTimeFormat(LANGUAGE, o);
 const F = {hm: date({hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}), day: date({weekday: 'short', day: 'numeric', month: 'short'}), long: date({weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}), month: date({month: 'short'})};
@@ -28,7 +28,7 @@ export class State extends EventEmitter {
         this.reload = new Delay(() => this.refresh()); this.monitor.connect('changed', (_, f, g) => { if ([f, g].some(x => x?.get_basename() === 'wallpapers.json')) this.reload.after(200); });
         let g = {};
         try { g = JSON.parse(new TextDecoder().decode(GLib.file_get_contents(FILE)[1])); } catch { /* first time */ }
-        this.style = STYLES.includes(g.style) ? g.style : 'ink';
+        this.style = STYLES.includes(g.style) ? g.style : 'sky';
         this.pos = POSITIONS.includes(g.pos) ? g.pos : 'bottom';
         this.animated = g.animated ?? true;
         this.picks = g.picks ?? DEFAULT_PICKS;

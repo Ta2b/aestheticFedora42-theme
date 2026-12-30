@@ -12,6 +12,10 @@ const RADIUS = 16, FONT = 'JetBrains Mono';
 /** What the prompts of shell/*.toml call each color. In Ghostty they are the numbers 17 to 25, which have no usual meaning: lines already on screen follow a change of style too. */
 const named = t => ({pill: t.on, ink: t.onf, soft: t.sf2, accent: t.ac, muted: t.mut, band1: t.c[0], band2: t.c[1], band3: t.c[2], band4: t.c[3]});
 const prompt = (style, value) => `${read(`${HERE}/shell/${style}.toml`)}\n[palettes.desktop]\n${[...Object.entries(named(PALETTES[style])).map(([k, c], i) => [k, value(c, i)]), ['error', value(PALETTES[style].ansi[1], -16)]].map(([k, v]) => `${k} = '${v}'\n`).join('')}`;
+/** Whoever has another login shell still gets the one of the desktop, in Ghostty only. */
+const BASH = GLib.build_filenamev([GLib.get_user_config_dir(), 'aesthetic', 'bash', 'bashrc']);
+const command = () => (GLib.file_test(BASH, GLib.FileTest.EXISTS) && !/\/bash$/.test(GLib.getenv('SHELL') ?? '') ? 'command = bash\n' : '');
+
 const theme = t => `# Made by aestheticFedora42-theme at every change of style: do not edit. Your own settings go in Ghostty's configuration file, and win over these.
 background = ${t.sf}
 foreground = ${t.fg}
@@ -48,7 +52,7 @@ gtk-custom-css = ${FOLDER}/window.css
 app-notifications = no-config-reload
 env = STARSHIP_CONFIG=${FOLDER}/starship.toml
 env = BAT_THEME=ansi
-`;
+${command()}`;
 /** The window looks like the panels of the desktop: same outline, same round corners, and a title bar in one piece with the text. */
 const css = t => `:root { --accent-bg-color: ${t.on}; --accent-fg-color: ${t.onf}; --accent-color: ${t.ac}; }
 window { font-family: "${t.font}"; }
@@ -87,6 +91,7 @@ export function reload() {
 }
 
 const CONFIG = GLib.build_filenamev([GLib.get_user_config_dir(), 'ghostty', 'config.ghostty']), OLD = GLib.build_filenamev([GLib.get_user_config_dir(), 'ghostty', 'config']);
+const CREATED = `${FOLDER}/created`; // the configuration file, when Ghostty had none
 const LINE = `theme = ${THEME}`, NOTE = '# Colors of the desktop, added by "aesthetic terminal on" and removed by "aesthetic terminal off".';
 const without = text => text.split('\n').filter(l => l !== LINE && l !== NOTE).join('\n');
 /** Ghostty wears the icon of GNOME's own terminal, the one of this PC. GNOME looks in the home folder first: a link there is enough, in every size Ghostty has. */
@@ -113,12 +118,12 @@ function hideIcon() {
 /** One line in Ghostty's own configuration points to our theme. Everything else in it stays as it was, and wins over the theme. */
 export function turnOn(style) {
     const file = !GLib.file_test(CONFIG, GLib.FileTest.EXISTS) && GLib.file_test(OLD, GLib.FileTest.EXISTS) ? OLD : CONFIG, before = read(file), text = without(before);
-    GLib.mkdir_with_parents(GLib.path_get_dirname(file), 0o755); dress(style); showIcon();
+    GLib.mkdir_with_parents(GLib.path_get_dirname(file), 0o755); dress(style); showIcon(); if (!GLib.file_test(file, GLib.FileTest.EXISTS)) write(CREATED, `${file}\n`);
     write(file, `${text}${text && !text.endsWith('\n') ? '\n' : ''}${NOTE}\n${LINE}\n`);
     return reload();
 }
 export function turnOff() {
     hideIcon();
-    for (const f of [CONFIG, OLD]) { const t = read(f), n = without(t); if (n !== t) write(f, n); }
+    for (const f of [CONFIG, OLD]) { const t = read(f), n = without(t); if (n !== t) { if (!n && read(CREATED).trim() === f) { GLib.unlink(f); GLib.rmdir(GLib.path_get_dirname(f)); } else write(f, n); } }
     return reload();
 }

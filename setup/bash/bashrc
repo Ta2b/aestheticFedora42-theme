@@ -1,0 +1,74 @@
+# The shell of the desktop: suggestions while typing, colors, fuzzy search, one prompt per style.
+# Loaded by the last lines of ~/.bashrc. To change something, write it in ~/.bashrc after those lines: it wins over this file, which every update replaces.
+[[ $- == *i* && ! ${_aesthetic_bash-} ]] || return 0
+_aesthetic_bash=~/.config/aesthetic/bash
+
+# what Fedora sets up for everybody, when ~/.bashrc has not done it
+[[ ${BASHRCSOURCED-} || ! -r /etc/bashrc ]] || source /etc/bashrc
+[[ ":$PATH:" == *:"$HOME/.local/bin":* ]] || export PATH="$HOME/.local/bin:$PATH"
+
+HISTSIZE=50000
+HISTFILESIZE=100000
+HISTCONTROL=ignoreboth
+HISTTIMEFORMAT='%F %T  '
+shopt -s histappend cmdhist lithist checkwinsize
+# "src" is enough for "cd src", ** goes through subfolders, and cd fixes small typos
+shopt -s autocd globstar cdspell dirspell
+
+# keys and completion, also for the programs that read lines the same way; ~/.inputrc still has the last word
+[[ ${INPUTRC-} ]] || export INPUTRC=$_aesthetic_bash/inputrc
+
+if [[ ! ${BLE_VERSION-} && -t 0 && -t 1 && ${TERM:-dumb} != dumb && -r ~/.local/share/blesh/ble.sh ]]; then
+    source ~/.local/share/blesh/ble.sh --attach=none --rcfile="$_aesthetic_bash/blerc"
+fi
+
+# the completion of "tracer" starts Python every time a terminal opens (30 ms)
+: "${BASH_COMPLETION_COMPAT_IGNORE=tracer}"
+if [[ -r /usr/share/bash-completion/bash_completion && ! ${BASH_COMPLETION_VERSINFO-} ]]; then
+    source /usr/share/bash-completion/bash_completion
+fi
+
+alias grep='grep --color=auto'
+if command -v eza >/dev/null; then
+    # eza when ls comes without options; with one (ls -ltr...), the usual ls
+    unalias ls 2>/dev/null # Fedora makes it an alias, which would go before the function
+    function ls {
+        if [[ -t 1 && " $*" != *" -"* ]]; then
+            command eza --icons=auto --group-directories-first "$@"
+        else
+            command ls --color=auto "$@"
+        fi
+    }
+    alias ll='eza -la --icons=auto --group-directories-first --git --time-style=relative'
+    alias la='eza -a --icons=auto --group-directories-first'
+    alias lt='eza --tree --level=2 --icons=auto --group-directories-first --git-ignore'
+else
+    alias ls='ls --color=auto'
+    alias ll='ls -lah'
+    alias la='ls -A'
+fi
+
+# manual pages in color
+if command -v bat >/dev/null; then
+    export MANPAGER="sh -c 'col -bx | bat --language=man --plain'" MANROFFOPT=-c
+fi
+
+# fzf: Ctrl+R searches the history, Ctrl+T the files with a preview, Alt+C the folders
+export FZF_DEFAULT_OPTS='--height=45% --layout=reverse --border=rounded --info=inline-right --pointer=❯ --marker=• --gutter=" " --prompt="❯ "'
+export FZF_CTRL_T_OPTS="--preview 'bat --color=always --style=numbers --line-range=:200 {} 2>/dev/null || ls -A {}'"
+export FZF_ALT_C_OPTS="--preview 'eza --tree --level=2 --icons=always --color=always {} 2>/dev/null || ls -A {}'"
+
+if [[ ! ${BLE_VERSION-} ]]; then # ble.sh does both of these by itself, see blerc
+    _aesthetic_history() { local status=$?; builtin history -a; builtin history -n; return "$status"; }
+    PROMPT_COMMAND+=(_aesthetic_history)
+    ! command -v fzf >/dev/null || eval "$(fzf --bash)"
+fi
+
+if [[ ${TERM:-dumb} != dumb ]] && ! declare -F starship_precmd >/dev/null && command -v starship >/dev/null; then
+    eval "$(starship init bash --print-full-init)"
+fi
+
+# colors and prompt of the current style
+[[ ! -r ~/.config/aesthetic/terminal/colors.bash ]] || source ~/.config/aesthetic/terminal/colors.bash
+
+[[ ! ${BLE_VERSION-} ]] || ble-attach

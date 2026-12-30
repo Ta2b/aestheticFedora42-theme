@@ -1,0 +1,19 @@
+$include /etc/inputrc
+
+set editing-mode emacs
+set completion-ignore-case on
+set completion-map-case on
+set show-all-if-ambiguous on
+set colored-stats on
+set mark-symlinked-directories on
+set bell-style none
+
+# for the shells without ble.sh
+$if Bash
+"\e[A": history-search-backward
+"\e[B": history-search-forward
+"\e[1;5C": forward-word
+"\e[1;5D": backward-word
+$endif
+
+$include ~/.inputrc
