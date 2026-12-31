@@ -16,11 +16,12 @@ import {Frame} from './frame.js';
 import {tr} from './i18n.js';
 import {Indicators} from './indicators.js';
 import {forget} from './launcher.js';
+import {Room} from './room.js';
 import {RoundedCorners} from './rounded-corners.js';
 import {Bluetooth, Brightness, Music, Network, Notifs, PowerMode, Sound} from './services.js';
 import {State} from './state.js';
 import {ShowDesktop} from './show-desktop.js';
-import {SOLID, Taskbar} from './taskbar.js';
+import {Taskbar} from './taskbar.js';
 import * as terminal from './terminal.js';
 import {Veil} from './veil.js';
 import {T, canvas, Delay, fade, lastTouch, setPalette, setScale, Warmup} from './widgets.js';
@@ -62,7 +63,7 @@ class Desktop {
         state.connect('style', () => this.terminalDelay.after(150)); this.terminalDelay.after(5000);
         state.connect('max', () => this.pauseDelay.after(700));
         this.desktop = new ShowDesktop();
-        this.holdUnredirect(true); this.windows(); this.mount(); this.bindKeys(); this.gnome();
+        this.holdUnredirect(true); this.room = new Room(state); this.windows(); this.mount(); this.bindKeys(); this.gnome();
         this.veil = new Veil(state, lm._startingUp ? this.base : null);
         this.engine.connect('image', () => this.veil.lift(250));
         if (lm._startingUp && Main.overview.visible) { this.base.show(); this.base.opacity = 255; Main.overview.hide(); }
@@ -81,7 +82,7 @@ class Desktop {
         this.skin.style_class = `b-${this.state.style}`;
         this.base.set_position(m.x, m.y); this.base.set_size(m.width, m.height); this.skin.set_size(m.width, m.height); this.root.set_size(m.width, m.height);
         this.frame = new Frame(this); this.taskbar = new Taskbar(this);
-        this.arrange(); this.reserve();
+        this.arrange(); this.room.sync();
         if (this.grab) this.frame.launcher?.takeFocus();
         this.warmup.launch(this.frame.prepare(), lm_ ? 2500 : 1200);
     }
@@ -103,18 +104,13 @@ class Desktop {
         if (Main.overview.visible) Main.overview.hide();
     }
 
-    // ---- room left for windows ----
-    reserve() {
-        const {state, W, H} = this, {x, y} = Main.layoutManager.primaryMonitor, {max, pos} = state, k = `${x},${y},${W},${H},${max},${pos}`;
-        if (k === this.kr) return; this.kr = k;
-        const [top, bottom, g, d] = max ? [0, pos === 'bottom' ? SOLID : 0, pos === 'left' ? SOLID : 0, pos === 'right' ? SOLID : 0] : [46, pos === 'bottom' ? 58 : 7, pos === 'left' ? 58 : 7, pos === 'right' ? 58 : 7];
-        for (const r of this.struts ?? []) r.destroy();
-        this.struts = [[x, y, W, top], [x, y + H - bottom, W, bottom], [x, y, g, H], [x + W - d, y, d, H]].filter(r => r[2] && r[3]).map(([x, y, width, height]) => { const a = new Clutter.Actor({x, y, width, height}); Main.layoutManager.addChrome(a, {affectsStruts: true}); return a; });
-    }
-
     // ---- maximized windows ----
     windows() {
-        const f = () => this.recount(), follow = w => { if (w && !this.engine.windows.has(w)) w.connectObject('notify::maximized-horizontally', f, 'notify::maximized-vertically', f, 'notify::minimized', f, 'notify::fullscreen', f, 'workspace-changed', f, 'unmanaged', f, this); };
+        const f = () => { this.room.sync(); this.recount(); }, follow = w => {
+            if (!w || this.engine.windows.has(w)) return;
+            this.room.follow(w);
+            w.connectObject('shown', f, 'notify::maximized-horizontally', f, 'notify::maximized-vertically', f, 'notify::minimized', f, 'notify::fullscreen', f, 'workspace-changed', f, 'unmanaged', f, this);
+        };
         for (const a of global.get_window_actors()) follow(a.meta_window);
         global.display.connectObject('window-created', (_, w) => { follow(w); f(); }, 'in-fullscreen-changed', f, 'window-entered-monitor', f, this);
         global.workspace_manager.connectObject('active-workspace-changed', f, this);
@@ -205,7 +201,7 @@ class Desktop {
         for (const f of this.restores.reverse()) f();
         this.inj.clear(); Main.overview.disconnectObject(this); lm.disconnectObject(this); global.display.disconnectObject(this); global.workspace_manager.disconnectObject(this);
         for (const a of global.get_window_actors()) a.meta_window?.disconnectObject(this);
-        if (this.laterId) global.compositor.get_laters().remove(this.laterId);
+        this.room.destroy(); if (this.laterId) global.compositor.get_laters().remove(this.laterId);
         this.pauseDelay.stop(); this.terminalDelay.stop();
         if (this.grab) { Main.popModal(this.grab); this.grab = null; }
         this.veil.lift(0); this.unmount();
@@ -213,7 +209,6 @@ class Desktop {
         this.engine.destroy();
         for (const s of ['sound', 'music', 'network', 'bt', 'power', 'brightness', 'notifs']) this[s].destroy();
         this.state.destroy(); forget();
-        for (const r of this.struts ?? []) r.destroy();
         this.root = this.skin = this.base = null; base.destroy();
         lm.trackChrome(lm.panelBox, {affectsStruts: true, trackFullscreen: true}); lm.panelBox.show();
         this.settings = null;

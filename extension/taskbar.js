@@ -201,7 +201,7 @@ export class Taskbar {
         const out = max ? pix(T.lw / 2) * (pos === 'left' ? -1 : 1) : 0, axis = side ? 'translation_x' : 'translation_y';
         for (const a of this.ends) a[axis] = out;
         animate(this.row, {[axis]: max ? out + (pos === 'left' ? 0 : pix(.5)) : 0}, ms, MORPH); // 33 in 40 leaves half a pixel over
-        this.b.slot(max); this.b.reserve(); this.makeRoom(ms);
+        this.b.slot(max); this.makeRoom(ms);
     }
     /** The apps stay in the middle of the screen, unless one end is long enough to reach them: they then move aside, by steps so that a changing number does not shake them. */
     makeRoom(ms = 250) {
