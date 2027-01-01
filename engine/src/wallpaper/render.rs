@@ -1011,14 +1011,16 @@ impl Renderer {
             })
             .clear_values(std::slice::from_ref(&clear));
 
-        // Cover 16:9 viewport cropped to screen aspect ratio
+        // Cover 16:9 viewport cropped to screen aspect ratio.
+        // Negative viewport height (Vulkan 1.1 core / VK_KHR_maintenance1) flips clip-space +Y up
+        // to screen top, matching the WebGPU/OpenGL convention used by the shaders.
         let k = (w as f32 / 16.).max(h as f32 / 9.);
         let (vw, vh) = (k * 16., k * 9.);
         let viewport = vk::Viewport {
             x: (w as f32 - vw) * 0.5,
-            y: (h as f32 - vh) * 0.5,
+            y: (h as f32 + vh) * 0.5,
             width: vw,
-            height: vh,
+            height: -vh,
             min_depth: 0.0,
             max_depth: 1.0,
         };
