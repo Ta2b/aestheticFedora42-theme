@@ -27,18 +27,22 @@ if ! works aesthetic-engine; then
     cp engine/target/release/aesthetic-engine aesthetic-engine
 fi
 
-# the prompt and the fuzzy finder, which the school does not provide: straight from their authors, and checked
-get() { # name, address, checksum
+# the prompt and terminal tools, which the school does not provide: straight from their authors, and checked
+get() { # name, address, checksum, [archive member]
     { command -v "$1" >/dev/null || [ -x "$HOME/.local/bin/$1" ] || [ -x "downloads/$1" ]; } && return 0
+    local member="${4:-$1}"
     echo "Downloading $1..."; mkdir -p downloads
-    if ! { curl -fsSL --retry 2 --max-time 120 -o downloads/archive "$2" && echo "$3  downloads/archive" | sha256sum -c --status && tar -xzf downloads/archive -C downloads "$1"; }; then
+    if ! { curl -fsSL --retry 2 --max-time 120 -o downloads/archive "$2" && echo "$3  downloads/archive" | sha256sum -c --status && tar -xOzf downloads/archive "$member" > "downloads/$1" && chmod +x "downloads/$1"; }; then
         rm -f "downloads/$1"; echo "Warning: $1 could not be downloaded, the terminal does without it for now. To try again: ./install.sh"
     fi
     rm -f downloads/archive
 }
 case " $* " in *" --desktop-only "*) ;; *)
     get starship https://github.com/starship/starship/releases/download/v1.25.0/starship-x86_64-unknown-linux-musl.tar.gz 0169f187e927a0ee9abf41bb80e316717fea6e37e404267bca5134c6ea10c0ed
-    get fzf https://github.com/junegunn/fzf/releases/download/v0.74.4/fzf-0.74.4-linux_amd64.tar.gz 05e6813a337cc722c3ed07e54a764b75cc5d671e2e60459db0ba696ee5fa7504 ;;
+    get fzf https://github.com/junegunn/fzf/releases/download/v0.74.4/fzf-0.74.4-linux_amd64.tar.gz 05e6813a337cc722c3ed07e54a764b75cc5d671e2e60459db0ba696ee5fa7504
+    get eza https://github.com/eza-community/eza/releases/download/v0.23.5/eza_x86_64-unknown-linux-musl.tar.gz e06eebab74b73d6b7d51a796a353824b001bea82df077706382e100815d28904 ./eza
+    get bat https://github.com/sharkdp/bat/releases/download/v0.27.0/bat-v0.27.0-x86_64-unknown-linux-musl.tar.gz 350b244087c555d316f82c3c2ee45e3273b4dac2530890be892452eb8aa3d22c bat-v0.27.0-x86_64-unknown-linux-musl/bat
+    get fd https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-unknown-linux-musl.tar.gz 7e2d07fa2b8807642aaec67b7e2972a9fbe4db26fcb340a7372392db42b26694 fd-v10.5.2-x86_64-unknown-linux-musl/fd ;;
 esac
 
 sh extension/aesthetic install "$@"

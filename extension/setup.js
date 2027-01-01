@@ -43,7 +43,7 @@ export function setUp(source) {
     for (const u of COMPANIONS) { const to = `${DATA}/gnome-shell/extensions/${u}`; if (version(to) < version(`${from}/extensions/${u}`)) put(r, `${from}/extensions/${u}`, to, [`/usr/share/gnome-shell/extensions/${u}`]); } // GNOME may have updated ours since
     put(r, `${from}/themes/${THEME}`, `${DATA}/themes/${THEME}`, [`${HOME}/.themes/${THEME}`, `/usr/share/themes/${THEME}`]);
     put(r, `${from}/blesh`, `${DATA}/blesh`);
-    for (const p of ['starship', 'fzf']) if (exists(`${source}/downloads/${p}`)) put(r, `${source}/downloads/${p}`, `${BIN}/${p}`);
+    for (const p of ['starship', 'fzf', 'eza', 'bat', 'fd']) if (exists(`${source}/downloads/${p}`)) put(r, `${source}/downloads/${p}`, `${BIN}/${p}`);
     run('rm', '-rf', `${FOLDER}/bash`); run('cp', '-r', `${from}/bash`, `${FOLDER}/bash`);
     shell(r);
 }

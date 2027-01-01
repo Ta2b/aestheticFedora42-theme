@@ -10,7 +10,7 @@ const HERE = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
 const RADIUS = 16, FONT = 'JetBrains Mono';
 
 /** What the prompts of shell/*.toml call each color. In Ghostty they are the numbers 17 to 25, which have no usual meaning: lines already on screen follow a change of style too. */
-const named = t => ({pill: t.on, ink: t.onf, soft: t.sf2, accent: t.ac, muted: t.mut, band1: t.c[0], band2: t.c[1], band3: t.c[2], band4: t.c[3]});
+const named = t => ({pill: t.on, ink: t.onf, soft: t.sf2, accent: t.ac, muted: t.mut, band1: t.c[0], band2: t.c[1], band3: t.c[2], band4: t.c[3], line: t.ln});
 const prompt = (style, value) => `${read(`${HERE}/shell/${style}.toml`)}\n[palettes.desktop]\n${[...Object.entries(named(PALETTES[style])).map(([k, c], i) => [k, value(c, i)]), ['error', value(PALETTES[style].ansi[1], -16)]].map(([k, v]) => `${k} = '${v}'\n`).join('')}`;
 /** Whoever has another login shell still gets the one of the desktop, in Ghostty only. */
 const BASH = GLib.build_filenamev([GLib.get_user_config_dir(), 'aesthetic', 'bash', 'bashrc']);

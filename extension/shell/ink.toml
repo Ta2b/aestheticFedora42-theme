@@ -4,8 +4,8 @@
 palette = 'desktop'
 
 format = """
-$username$hostname$directory([╱╱](fg:accent) $git_branch$git_state$git_status )$fill$status$cmd_duration$c$cpp$rust$golang$nodejs$python$lua$java$jobs
-$character"""
+[╭─ ](fg:line)$username$hostname$directory([╱╱](fg:accent) $git_branch$git_state$git_status ) $fill $status$cmd_duration$c$cpp$rust$golang$nodejs$python$lua$java$jobs$time
+[╰─ ](fg:line)$character"""
 
 [directory]
 format = '[](fg:pill)[ $path]($style)[$read_only]($read_only_style)[ ]($style)[](fg:pill) '
@@ -55,7 +55,14 @@ behind = ' ⇣$count'
 diverged = ' ⇡$ahead_count⇣$behind_count'
 
 [fill]
-symbol = ' '
+symbol = '─'
+style = 'fg:line'
+
+[time]
+disabled = false
+format = '[   $time]($style)'
+style = 'fg:muted'
+time_format = '%H:%M'
 
 [status]
 disabled = false
