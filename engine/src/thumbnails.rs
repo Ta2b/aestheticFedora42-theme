@@ -47,16 +47,17 @@ impl Sat {
     }
 
     /// Continuous bilinear sample of the integral image at `(x, y)` in `[0, w] × [0, h]`.
+    /// Uses `f64` to avoid `f32` precision loss when subtracting large prefix sums.
     #[inline]
-    fn sample(&self, x: f32, y: f32) -> [f32; 3] {
-        let xc = x.clamp(0.0, self.w as f32);
-        let yc = y.clamp(0.0, self.h as f32);
+    fn sample(&self, x: f64, y: f64) -> [f64; 3] {
+        let xc = x.clamp(0.0, self.w as f64);
+        let yc = y.clamp(0.0, self.h as f64);
         let x0 = xc.floor() as usize;
         let y0 = yc.floor() as usize;
         let x1 = (x0 + 1).min(self.w);
         let y1 = (y0 + 1).min(self.h);
-        let fx = xc - x0 as f32;
-        let fy = yc - y0 as f32;
+        let fx = xc - x0 as f64;
+        let fy = yc - y0 as f64;
 
         let p00 = self.sum[y0 * self.stride + x0];
         let p10 = self.sum[y0 * self.stride + x1];
@@ -69,20 +70,20 @@ impl Sat {
         let w11 = fx * fy;
 
         [
-            p00[0] as f32 * w00 + p10[0] as f32 * w10 + p01[0] as f32 * w01 + p11[0] as f32 * w11,
-            p00[1] as f32 * w00 + p10[1] as f32 * w10 + p01[1] as f32 * w01 + p11[1] as f32 * w11,
-            p00[2] as f32 * w00 + p10[2] as f32 * w10 + p01[2] as f32 * w01 + p11[2] as f32 * w11,
+            p00[0] as f64 * w00 + p10[0] as f64 * w10 + p01[0] as f64 * w01 + p11[0] as f64 * w11,
+            p00[1] as f64 * w00 + p10[1] as f64 * w10 + p01[1] as f64 * w01 + p11[1] as f64 * w11,
+            p00[2] as f64 * w00 + p10[2] as f64 * w10 + p01[2] as f64 * w01 + p11[2] as f64 * w11,
         ]
     }
 
     /// O(1) exact box average over `[x0, x1] × [y0, y1]`.
     #[inline]
     fn average(&self, x0: f32, x1: f32, y0: f32, y1: f32) -> [f32; 3] {
-        let ax0 = x0.clamp(0.0, self.w as f32);
-        let ax1 = x1.clamp(ax0, self.w as f32);
-        let ay0 = y0.clamp(0.0, self.h as f32);
-        let ay1 = y1.clamp(ay0, self.h as f32);
-        let area = ((ax1 - ax0) * (ay1 - ay0)).max(1e-5);
+        let ax0 = (x0 as f64).clamp(0.0, self.w as f64);
+        let ax1 = (x1 as f64).clamp(ax0, self.w as f64);
+        let ay0 = (y0 as f64).clamp(0.0, self.h as f64);
+        let ay1 = (y1 as f64).clamp(ay0, self.h as f64);
+        let area = ((ax1 - ax0) * (ay1 - ay0)).max(1e-9);
         let inv = 1.0 / area;
 
         let s11 = self.sample(ax1, ay1);
@@ -90,9 +91,9 @@ impl Sat {
         let s10 = self.sample(ax1, ay0);
         let s00 = self.sample(ax0, ay0);
         [
-            (s11[0] - s01[0] - s10[0] + s00[0]) * inv,
-            (s11[1] - s01[1] - s10[1] + s00[1]) * inv,
-            (s11[2] - s01[2] - s10[2] + s00[2]) * inv,
+            ((s11[0] - s01[0] - s10[0] + s00[0]) * inv) as f32,
+            ((s11[1] - s01[1] - s10[1] + s00[1]) * inv) as f32,
+            ((s11[2] - s01[2] - s10[2] + s00[2]) * inv) as f32,
         ]
     }
 }
@@ -255,5 +256,16 @@ mod tests {
         assert_eq!(px[center], 200);
         assert_eq!(px[center + 1], 100);
         assert_eq!(px[center + 2], 50);
+    }
+
+    #[test]
+    fn sat_preserves_precision_on_bright_thumbnail_corner() {
+        let (w, h) = (320usize, 180usize);
+        let rgb = vec![255u8; w * h * 3];
+        let sat = Sat::from_rgb_or_rgba(w, h, &rgb, 3);
+        let m = sat.average(318.25, 319.75, 178.25, 179.75);
+        for c in m {
+            assert!((c - 255.0).abs() < 1e-4, "expected 255.0, got {c}");
+        }
     }
 }

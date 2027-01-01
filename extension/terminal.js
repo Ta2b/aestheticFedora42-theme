@@ -85,7 +85,7 @@ export function dress(style) {
     return reload();
 }
 /** Ghostty reads its configuration again on SIGUSR2. Versions that do not know the signal would close: they are skipped. */
-const RELOAD = `for p in $(pgrep -u "$(id -u)" -x ghostty); do c=$(sed -n 's/^SigCgt:[[:space:]]*//p' "/proc/$p/status"); [ $((0x\${c#????????????} & 0x800)) -eq 0 ] || kill -USR2 "$p"; done`;
+const RELOAD = `for p in $(pgrep -u "$(id -u)" -x ghostty); do c=$(sed -n 's/^SigCgt:[[:space:]]*//p' "/proc/$p/status"); [ -n "$c" ] && [ $((0x\${c#????????????} & 0x800)) -ne 0 ] && kill -USR2 "$p"; done`;
 export function reload() {
     return new Promise(done => { const p = Gio.Subprocess.new(['sh', '-c', RELOAD], Gio.SubprocessFlags.STDERR_SILENCE); p.wait_async(null, (_, r) => { p.wait_finish(r); done(); }); });
 }

@@ -6,7 +6,7 @@ use std::{
     fs::{self, File},
     io::Read,
     path::{Path, PathBuf},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 fn read_into<'a>(p: impl AsRef<Path>, buf: &'a mut String) -> Option<&'a str> {
@@ -134,6 +134,7 @@ pub struct Sensors {
     idle: Option<PathBuf>,
     cpu_before: (u64, u64),
     idle_before: Option<(f64, Instant)>,
+    disk_cache: Option<(Option<(f64, f64)>, Instant)>,
     buf: String,
     home: PathBuf,
 }
@@ -173,6 +174,7 @@ impl Sensors {
             idle,
             cpu_before: (0, 0),
             idle_before: None,
+            disk_cache: None,
             buf: String::with_capacity(4096),
             home: crate::files::home(),
         }
@@ -269,7 +271,19 @@ impl Sensors {
             .map(|v| v / 1000.);
         let uptime = read_into("/proc/uptime", &mut self.buf)
             .and_then(|s| s.split(' ').next()?.parse::<f64>().ok());
-        let d = rustix::fs::statvfs(&self.home).ok();
+        // Throttle statvfs($HOME) to once every 30s to avoid constant NFS RPCs on 42 workstations
+        let disk = match self.disk_cache {
+            Some((cached, at)) if at.elapsed() < Duration::from_secs(30) => cached,
+            _ => {
+                let fresh = rustix::fs::statvfs(&self.home).ok().map(|d| {
+                    let used = d.f_blocks.saturating_sub(d.f_bavail) as f64 * d.f_frsize as f64 / 1e9;
+                    let total = d.f_blocks as f64 * d.f_frsize as f64 / 1e9;
+                    (used, total)
+                });
+                self.disk_cache = Some((fresh, Instant::now()));
+                fresh
+            }
+        };
 
         json!({
             "cpu": if dt > 0 { 100. * (1. - dl as f64 / dt as f64) } else { 0. },
@@ -282,8 +296,8 @@ impl Sensors {
             "watt": watt,
             "wattMax": watt_max,
             "temp": cpu_temp,
-            "disk": d.as_ref().map(|d| (d.f_blocks - d.f_bavail) as f64 * d.f_frsize as f64 / 1e9),
-            "diskMax": d.as_ref().map(|d| d.f_blocks as f64 * d.f_frsize as f64 / 1e9),
+            "disk": disk.map(|d| d.0),
+            "diskMax": disk.map(|d| d.1),
             "uptime": uptime,
         })
     }

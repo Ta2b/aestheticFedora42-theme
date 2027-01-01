@@ -122,16 +122,23 @@ export class Launcher {
         if (a.length) S.push({title: tr('Applications'), l: a.map(x => this.appItem(x[1]))});
         const k = this.actions().map(x => [score(fold(x.t), q), x]).filter(x => x[0] < 3).sort((x, y) => x[0] - y[0]).slice(0, 3).map(x => x[1]);
         if (k.length) S.push({title: tr('Actions'), l: k});
-        const f = q.length > 1 ? await this.b.engine.ask({o: 'search', q: raw, max: 4}) : null;
+        const finish = (sections, final) => {
+            const list = sections.map(s => ({...s, l: [...s.l]}));
+            // a real match drops the approximate ones, and the best one comes first
+            const n = o => o.raw ? -1 : score(fold(o.t), q), lead = Math.min(9, ...list.map(s => Math.min(...s.l.map(n))));
+            if (lead >= 0 && lead < 3) for (const s of list) s.l = s.l.filter(o => n(o) !== 3);
+            list.forEach((s, i) => { s.row = Math.min(4, ...s.l.map(n)) + i / 10; });
+            const R = list.filter(s => s.l.length).sort((x, y) => x.row - y.row);
+            if (!R.length && final) R.push({title: tr('Nothing here matches “{0}”', raw), l: [{t: tr('Search the web'), i: 'globe', raw: true, f: () => Gio.AppInfo.launch_default_for_uri_async(`https://duckduckgo.com/?q=${encodeURIComponent(raw)}`, global.create_app_launch_context(0, -1), null, null)}]});
+            if (R.length || final) this.reveal(R, q);
+        };
+        if (q.length <= 1) return finish(S, true);
+        // Show local matches immediately so file scanning (e.g. cold NFS index) never blocks typing
+        if (S.length) finish(S, false);
+        const f = await this.b.engine.ask({o: 'search', q: raw, max: 4});
         if (round !== this.round || this.done) return;
         if (f?.length) S.push({title: tr('Files'), l: f.map(x => this.fileItem(x))});
-        // a real match drops the approximate ones, and the best one comes first
-        const n = o => o.raw ? -1 : score(fold(o.t), q), lead = Math.min(9, ...S.map(s => Math.min(...s.l.map(n))));
-        if (lead >= 0 && lead < 3) for (const s of S) s.l = s.l.filter(o => n(o) !== 3);
-        S.forEach((s, i) => { s.row = Math.min(4, ...s.l.map(n)) + i / 10; });
-        const R = S.filter(s => s.l.length).sort((x, y) => x.row - y.row);
-        if (!R.length) R.push({title: tr('Nothing here matches “{0}”', raw), l: [{t: tr('Search the web'), i: 'globe', raw: true, f: () => Gio.AppInfo.launch_default_for_uri_async(`https://duckduckgo.com/?q=${encodeURIComponent(raw)}`, global.create_app_launch_context(0, -1), null, null)}]});
-        this.reveal(R, q);
+        finish(S, true);
     }
 
     reveal(S, q) {
@@ -160,7 +167,7 @@ export class Launcher {
     icon(g, size) {
         const k = `${size}|${g.to_string() ?? ''}`; let l = this.iconPool.get(k); if (!l) this.iconPool.set(k, l = []);
         let i = l.find(x => x.free);
-        if (!i) { l.push(i = new St.Icon({gicon: g, icon_size: size, fallback_icon_name: size > 40 ? 'application-x-executable' : 'text-x-generic', visible: false})); this.reserve ??= this.makeReserve(); this.reserve.add_child(i); i.free = true; }
+        if (!i) { l.push(i = new St.Icon({gicon: g, icon_size: size, fallback_icon_name: size > 40 ? 'application-x-executable' : 'text-x-generic', visible: false})); this.reserve ??= this.makeReserve(); this.reserve.add_child(i); i.free = true; i.poolKey = k; }
         return i;
     }
     makeReserve() { const r = canvas({visible: false}); this.actor.add_child(r); return r; }
@@ -186,8 +193,12 @@ export class Launcher {
     }
     fill(c, o, l, wide, q) {
         Object.assign(c, {o, q, wide, n: this.cells.length}); this.cells.push(c);
-        const g = o.g ? this.icon(o.g, c.tile ? 44 : 28) : null;
-        if (g !== c.g || !g) { this.giveBack(c); if (g) { g.free = false; g.get_parent().remove_child(g); c.backing.insert_child_at_index(g, 0); g.show(); c.g = g; } }
+        const sz = c.tile ? 44 : 28, gKey = o.g ? `${sz}|${o.g.to_string() ?? ''}` : null;
+        let g = c.g && gKey === c.g.poolKey ? c.g : null;
+        if (!g) {
+            this.giveBack(c);
+            if (o.g) { g = this.icon(o.g, sz); g.free = false; g.get_parent().remove_child(g); c.backing.insert_child_at_index(g, 0); g.show(); c.g = g; }
+        }
         c.i.visible = !g; if (!g) { paint(c.i, o.i, T.fg); c.i.set_position(18.5, 13.5); } else if (c.tile) g.set_position((l - 44) / 2, 14); else g.set_position(14, 9);
         c.a.width = c.b.width = l;
         if (c.tile) { c.t.width = l - 16; setText(c.t, o.t); } else { c.s.visible = !!o.sub; setText(c.s, o.sub); }

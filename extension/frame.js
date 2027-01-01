@@ -27,7 +27,7 @@ export class Frame {
     constructor(b) {
         this.b = b;
         this.f = pix(6) + LW / 2; // middle of the frame's stroke
-        this.ready = {}; this.building = {}; // panels built once, then only shown and hidden
+        this.ready = {}; this.building = {}; this.watchers = new Set(); // panels built once, then only shown and hidden
         this.edges(); this.islands(); this.notch(); this.pane = null;
         const {state} = b;
         b.watch(state, 'mode', () => this.followMode()); b.watch(state, 'panel', () => this.openPanel()); b.watch(state, 'max', c => { if (c) this.followMax(); else this.reveal(); });
@@ -162,11 +162,11 @@ export class Frame {
     // ---- panels kept ready ----
     /** Builds a panel, hidden. The pauses let the desktop's frames through when it is done ahead of time. */
     *build(id) {
-        const s = new Watcher(); let v;
+        const s = new Watcher(); this.watchers.add(s); let v;
         if (PANELS[id]) {
             const t = dots({x: 10, y: 10});
             v = canvas({style_class: 'panel', width: 372, reactive: true, opacity: 0, visible: false, clip_to_allocation: true, offscreen_redirect: Clutter.OffscreenRedirect.AUTOMATIC_FOR_OPACITY | Clutter.OffscreenRedirect.ON_IDLE}, t);
-            v.id = id; v.dots = t; v.watcher = s; this.inProgress = s;
+            v.id = id; v.dots = t; v.watcher = s;
             v.c = yield* PANELS[id](this.b, s.watch); v.c.set_position(20, 20); v.add_child(v.c);
             this.b.root.add_child(v);
         } else {
@@ -216,7 +216,7 @@ export class Frame {
             const {W, H} = this.b, h = Math.min((c.fit?.(H - 150) ?? c.get_preferred_height(332)[1]) + 40, H - 110), {max, pos} = state;
             const [x, y, l, k] = snap(max ? pos === 'left' ? SOLID + 8 : W - 372 - (pos === 'right' ? SOLID + 8 : 8) : W - 372 - (pos === 'right' ? 63 : 18), max ? H - h - (state.side ? 8 : SOLID + 8) : 54, 372, h);
             v.set_position(x, y); v.set_size(l, k); t?.set_size(372 - 20, h - 20);
-            v.set_pivot_point(1, max ? 1 : 0);
+            v.set_pivot_point(max && pos === 'left' ? 0 : 1, max ? 1 : 0);
         };
         v.show(); // visible first: its spacing is only known at that point
         this.adjust();
@@ -224,5 +224,5 @@ export class Frame {
         if (fresh) v.set_scale(.95, .95);
         animate(v, {opacity: 255}, 140, SMOOTH); animate(v, {scale_x: 1, scale_y: 1}, 190, SOFT);
     }
-    destroy() { for (const v of Object.values(this.ready)) v.watcher.end(); this.inProgress?.end(); }
+    destroy() { for (const w of this.watchers) w.end(); this.watchers.clear(); }
 }

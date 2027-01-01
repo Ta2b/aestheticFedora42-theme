@@ -48,7 +48,6 @@ struct FrameSync {
     cmd_pool: vk::CommandPool,
     cmd: vk::CommandBuffer,
     img_avail: vk::Semaphore,
-    render_done: vk::Semaphore,
     fence: vk::Fence,
 }
 
@@ -57,6 +56,8 @@ pub struct ScreenSurface {
     pub swapchain: vk::SwapchainKHR,
     pub views: Vec<vk::ImageView>,
     pub framebuffers: Vec<vk::Framebuffer>,
+    /// Indexed by swapchain image index (not frame-in-flight) per Vulkan sync rules.
+    pub render_done: Vec<vk::Semaphore>,
     pub extent: vk::Extent2D,
     frames: [FrameSync; FRAMES_IN_FLIGHT],
     frame_idx: usize,
@@ -193,7 +194,7 @@ impl Renderer {
 
         let phys_list = unsafe { instance.enumerate_physical_devices() }
             .map_err(|e| format!("enumerate_physical_devices: {e}"))?;
-        let mut chosen: Option<(vk::PhysicalDevice, u32, bool)> = None;
+        let mut chosen: Option<(vk::PhysicalDevice, u32, u8)> = None;
         for &p in &phys_list {
             let props = unsafe { instance.get_physical_device_properties(p) };
             let qfs = unsafe { instance.get_physical_device_queue_family_properties(p) };
@@ -206,9 +207,14 @@ impl Renderer {
                     }
             });
             let Some(qf) = qf else { continue };
-            let is_discrete = props.device_type == vk::PhysicalDeviceType::DISCRETE_GPU;
-            if chosen.is_none() || (is_discrete && !chosen.unwrap().2) {
-                chosen = Some((p, qf as u32, is_discrete));
+            let rank = match props.device_type {
+                vk::PhysicalDeviceType::DISCRETE_GPU => 3,
+                vk::PhysicalDeviceType::INTEGRATED_GPU => 2,
+                vk::PhysicalDeviceType::VIRTUAL_GPU => 1,
+                _ => 0,
+            };
+            if chosen.is_none_or(|c| rank > c.2) {
+                chosen = Some((p, qf as u32, rank));
             }
         }
         let Some((phys, queue_family, _)) = chosen else {
@@ -461,9 +467,6 @@ impl Renderer {
             let img_avail =
                 unsafe { self.device.create_semaphore(&vk::SemaphoreCreateInfo::default(), None) }
                     .map_err(|e| e.to_string())?;
-            let render_done =
-                unsafe { self.device.create_semaphore(&vk::SemaphoreCreateInfo::default(), None) }
-                    .map_err(|e| e.to_string())?;
             let fence = unsafe {
                 self.device.create_fence(
                     &vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED),
@@ -475,7 +478,6 @@ impl Renderer {
                 cmd_pool,
                 cmd,
                 img_avail,
-                render_done,
                 fence,
             });
         }
@@ -484,6 +486,7 @@ impl Renderer {
             swapchain: vk::SwapchainKHR::null(),
             views: Vec::new(),
             framebuffers: Vec::new(),
+            render_done: Vec::new(),
             extent: vk::Extent2D { width: 0, height: 0 },
             frames: frames.try_into().ok().expect("2 frames"),
             frame_idx: 0,
@@ -559,6 +562,9 @@ impl Renderer {
         for v in s.views.drain(..) {
             unsafe { self.device.destroy_image_view(v, None) };
         }
+        for sem in s.render_done.drain(..) {
+            unsafe { self.device.destroy_semaphore(sem, None) };
+        }
         if old_sc != vk::SwapchainKHR::null() {
             unsafe { self.swapchain_ext.destroy_swapchain(old_sc, None) };
         }
@@ -567,6 +573,7 @@ impl Renderer {
             .map_err(|e| e.to_string())?;
         let mut views = Vec::with_capacity(images.len());
         let mut framebuffers = Vec::with_capacity(images.len());
+        let mut render_done = Vec::with_capacity(images.len());
         for img in images {
             let v_info = vk::ImageViewCreateInfo::default()
                 .image(img)
@@ -589,13 +596,18 @@ impl Renderer {
                 .layers(1);
             let fb = unsafe { self.device.create_framebuffer(&fb_info, None) }
                 .map_err(|e| e.to_string())?;
+            let sem =
+                unsafe { self.device.create_semaphore(&vk::SemaphoreCreateInfo::default(), None) }
+                    .map_err(|e| e.to_string())?;
             views.push(view);
             framebuffers.push(fb);
+            render_done.push(sem);
         }
 
         s.swapchain = new_sc;
         s.views = views;
         s.framebuffers = framebuffers;
+        s.render_done = render_done;
         s.extent = extent;
         Ok(())
     }
@@ -609,6 +621,9 @@ impl Renderer {
         for v in s.views.drain(..) {
             unsafe { self.device.destroy_image_view(v, None) };
         }
+        for sem in s.render_done.drain(..) {
+            unsafe { self.device.destroy_semaphore(sem, None) };
+        }
         if s.swapchain != vk::SwapchainKHR::null() {
             unsafe { self.swapchain_ext.destroy_swapchain(s.swapchain, None) };
         }
@@ -616,7 +631,6 @@ impl Renderer {
             unsafe {
                 self.device.destroy_fence(f.fence, None);
                 self.device.destroy_semaphore(f.img_avail, None);
-                self.device.destroy_semaphore(f.render_done, None);
                 self.device.destroy_command_pool(f.cmd_pool, None);
             }
         }
@@ -671,11 +685,17 @@ impl Renderer {
         }
     }
 
-    fn upload_image(&self, levels: &[(u32, u32, Vec<u8>)]) -> Result<VkImage, String> {
+    fn destroy_image(&self, im: VkImage) {
+        unsafe {
+            self.device.destroy_image_view(im.view, None);
+            self.device.destroy_image(im.handle, None);
+            self.device.free_memory(im.mem, None);
+        }
+    }
+
+    fn create_image(&self, levels: &[(u32, u32, Vec<u8>)]) -> Result<VkImage, String> {
         let (w0, h0, _) = levels[0];
         let mip_count = levels.len() as u32;
-        let total_bytes: usize = levels.iter().map(|l| l.2.len()).sum();
-
         let img_info = vk::ImageCreateInfo::default()
             .image_type(vk::ImageType::TYPE_2D)
             .format(vk::Format::R8G8B8A8_UNORM)
@@ -705,114 +725,6 @@ impl Renderer {
         }
         .map_err(|e| e.to_string())?;
         unsafe { self.device.bind_image_memory(handle, mem, 0) }.map_err(|e| e.to_string())?;
-
-        // Upload all mip levels using reusable staging buffer under transfer mutex
-        {
-            let mut tr = self.transfer.lock().unwrap();
-            let need = total_bytes.max(64 * 1024) as vk::DeviceSize;
-            if tr.staging.as_ref().is_none_or(|b| b.size < need) {
-                if let Some(old) = tr.staging.take() {
-                    self.destroy_buffer(old);
-                }
-                tr.staging = Some(self.create_buffer(need, vk::BufferUsageFlags::TRANSFER_SRC, true)?);
-            }
-            let staging = tr.staging.as_ref().unwrap();
-            let mut regions = Vec::with_capacity(levels.len());
-            let mut offset = 0usize;
-            for (mip, &(mw, mh, ref data)) in levels.iter().enumerate() {
-                unsafe {
-                    ptr::copy_nonoverlapping(data.as_ptr(), staging.mapped.add(offset), data.len());
-                }
-                regions.push(vk::BufferImageCopy {
-                    buffer_offset: offset as vk::DeviceSize,
-                    buffer_row_length: 0,
-                    buffer_image_height: 0,
-                    image_subresource: vk::ImageSubresourceLayers {
-                        aspect_mask: vk::ImageAspectFlags::COLOR,
-                        mip_level: mip as u32,
-                        base_array_layer: 0,
-                        layer_count: 1,
-                    },
-                    image_offset: vk::Offset3D { x: 0, y: 0, z: 0 },
-                    image_extent: vk::Extent3D { width: mw, height: mh, depth: 1 },
-                });
-                offset += data.len();
-            }
-
-            let cmd = tr.cmd;
-            unsafe {
-                self.device.reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())
-                    .map_err(|e| e.to_string())?;
-                self.device
-                    .begin_command_buffer(
-                        cmd,
-                        &vk::CommandBufferBeginInfo::default()
-                            .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
-                    )
-                    .map_err(|e| e.to_string())?;
-                let range = vk::ImageSubresourceRange {
-                    aspect_mask: vk::ImageAspectFlags::COLOR,
-                    base_mip_level: 0,
-                    level_count: mip_count,
-                    base_array_layer: 0,
-                    layer_count: 1,
-                };
-                let to_dst = vk::ImageMemoryBarrier::default()
-                    .src_access_mask(vk::AccessFlags::empty())
-                    .dst_access_mask(vk::AccessFlags::TRANSFER_WRITE)
-                    .old_layout(vk::ImageLayout::UNDEFINED)
-                    .new_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
-                    .image(handle)
-                    .subresource_range(range);
-                self.device.cmd_pipeline_barrier(
-                    cmd,
-                    vk::PipelineStageFlags::TOP_OF_PIPE,
-                    vk::PipelineStageFlags::TRANSFER,
-                    vk::DependencyFlags::empty(),
-                    &[],
-                    &[],
-                    std::slice::from_ref(&to_dst),
-                );
-                self.device.cmd_copy_buffer_to_image(
-                    cmd,
-                    staging.handle,
-                    handle,
-                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                    &regions,
-                );
-                let to_read = vk::ImageMemoryBarrier::default()
-                    .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
-                    .dst_access_mask(vk::AccessFlags::SHADER_READ)
-                    .old_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
-                    .new_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
-                    .image(handle)
-                    .subresource_range(range);
-                self.device.cmd_pipeline_barrier(
-                    cmd,
-                    vk::PipelineStageFlags::TRANSFER,
-                    vk::PipelineStageFlags::FRAGMENT_SHADER,
-                    vk::DependencyFlags::empty(),
-                    &[],
-                    &[],
-                    std::slice::from_ref(&to_read),
-                );
-                self.device.end_command_buffer(cmd).map_err(|e| e.to_string())?;
-
-                self.device.reset_fences(std::slice::from_ref(&tr.fence))
-                    .map_err(|e| e.to_string())?;
-                {
-                    let q = self.queue.lock().unwrap();
-                    let sub = vk::SubmitInfo::default().command_buffers(std::slice::from_ref(&cmd));
-                    self.device
-                        .queue_submit(*q, std::slice::from_ref(&sub), tr.fence)
-                        .map_err(|e| e.to_string())?;
-                }
-                self.device
-                    .wait_for_fences(std::slice::from_ref(&tr.fence), true, u64::MAX)
-                    .map_err(|e| e.to_string())?;
-            }
-        }
-
         let v_info = vk::ImageViewCreateInfo::default()
             .image(handle)
             .view_type(vk::ImageViewType::TYPE_2D)
@@ -826,6 +738,192 @@ impl Renderer {
             });
         let view = unsafe { self.device.create_image_view(&v_info, None) }.map_err(|e| e.to_string())?;
         Ok(VkImage { handle, mem, view })
+    }
+
+    fn upload_images(&self, raw_images: &[super::scene::Image]) -> Result<Vec<VkImage>, String> {
+        const MAX_BATCH_BYTES: usize = 32 * 1024 * 1024;
+        let mut images = Vec::with_capacity(raw_images.len());
+        for im in raw_images {
+            match self.create_image(&im.levels) {
+                Ok(vk_im) => images.push(vk_im),
+                Err(e) => {
+                    for created in images {
+                        self.destroy_image(created);
+                    }
+                    return Err(e);
+                }
+            }
+        }
+        if raw_images.is_empty() {
+            return Ok(images);
+        }
+
+        let mut tr = self.transfer.lock().unwrap();
+        let mut start = 0usize;
+        let upload_res: Result<(), String> = (|| {
+            while start < raw_images.len() {
+                let mut end = start;
+                let mut batch_bytes = 0usize;
+                while end < raw_images.len() {
+                    let img_bytes: usize = raw_images[end]
+                        .levels
+                        .iter()
+                        .map(|l| (l.2.len() + 15) & !15)
+                        .sum();
+                    if end > start && batch_bytes + img_bytes > MAX_BATCH_BYTES {
+                        break;
+                    }
+                    batch_bytes += img_bytes;
+                    end += 1;
+                }
+
+                let need = batch_bytes.max(64 * 1024) as vk::DeviceSize;
+                if tr.staging.as_ref().is_none_or(|b| b.size < need) {
+                    if let Some(old) = tr.staging.take() {
+                        self.destroy_buffer(old);
+                    }
+                    tr.staging = Some(self.create_buffer(
+                        need,
+                        vk::BufferUsageFlags::TRANSFER_SRC,
+                        true,
+                    )?);
+                }
+                let staging = tr.staging.as_ref().unwrap();
+                let mut offset = 0usize;
+                let mut to_dst_barriers = Vec::with_capacity(end - start);
+                let mut to_read_barriers = Vec::with_capacity(end - start);
+                let mut copies: Vec<(vk::Image, Vec<vk::BufferImageCopy>)> =
+                    Vec::with_capacity(end - start);
+
+                for idx in start..end {
+                    let levels = &raw_images[idx].levels;
+                    let handle = images[idx].handle;
+                    let mip_count = levels.len() as u32;
+                    let mut regions = Vec::with_capacity(levels.len());
+                    for (mip, &(mw, mh, ref data)) in levels.iter().enumerate() {
+                        unsafe {
+                            ptr::copy_nonoverlapping(
+                                data.as_ptr(),
+                                staging.mapped.add(offset),
+                                data.len(),
+                            );
+                        }
+                        regions.push(vk::BufferImageCopy {
+                            buffer_offset: offset as vk::DeviceSize,
+                            buffer_row_length: 0,
+                            buffer_image_height: 0,
+                            image_subresource: vk::ImageSubresourceLayers {
+                                aspect_mask: vk::ImageAspectFlags::COLOR,
+                                mip_level: mip as u32,
+                                base_array_layer: 0,
+                                layer_count: 1,
+                            },
+                            image_offset: vk::Offset3D { x: 0, y: 0, z: 0 },
+                            image_extent: vk::Extent3D { width: mw, height: mh, depth: 1 },
+                        });
+                        offset = (offset + data.len() + 15) & !15;
+                    }
+                    let range = vk::ImageSubresourceRange {
+                        aspect_mask: vk::ImageAspectFlags::COLOR,
+                        base_mip_level: 0,
+                        level_count: mip_count,
+                        base_array_layer: 0,
+                        layer_count: 1,
+                    };
+                    to_dst_barriers.push(
+                        vk::ImageMemoryBarrier::default()
+                            .src_access_mask(vk::AccessFlags::empty())
+                            .dst_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+                            .old_layout(vk::ImageLayout::UNDEFINED)
+                            .new_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
+                            .image(handle)
+                            .subresource_range(range),
+                    );
+                    to_read_barriers.push(
+                        vk::ImageMemoryBarrier::default()
+                            .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+                            .dst_access_mask(vk::AccessFlags::SHADER_READ)
+                            .old_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
+                            .new_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
+                            .image(handle)
+                            .subresource_range(range),
+                    );
+                    copies.push((handle, regions));
+                }
+
+                let cmd = tr.cmd;
+                unsafe {
+                    self.device
+                        .reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())
+                        .map_err(|e| e.to_string())?;
+                    self.device
+                        .begin_command_buffer(
+                            cmd,
+                            &vk::CommandBufferBeginInfo::default()
+                                .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+                        )
+                        .map_err(|e| e.to_string())?;
+                    self.device.cmd_pipeline_barrier(
+                        cmd,
+                        vk::PipelineStageFlags::TOP_OF_PIPE,
+                        vk::PipelineStageFlags::TRANSFER,
+                        vk::DependencyFlags::empty(),
+                        &[],
+                        &[],
+                        &to_dst_barriers,
+                    );
+                    for (handle, regions) in &copies {
+                        self.device.cmd_copy_buffer_to_image(
+                            cmd,
+                            staging.handle,
+                            *handle,
+                            vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                            regions,
+                        );
+                    }
+                    self.device.cmd_pipeline_barrier(
+                        cmd,
+                        vk::PipelineStageFlags::TRANSFER,
+                        vk::PipelineStageFlags::FRAGMENT_SHADER,
+                        vk::DependencyFlags::empty(),
+                        &[],
+                        &[],
+                        &to_read_barriers,
+                    );
+                    self.device
+                        .end_command_buffer(cmd)
+                        .map_err(|e| e.to_string())?;
+                    self.device
+                        .reset_fences(std::slice::from_ref(&tr.fence))
+                        .map_err(|e| e.to_string())?;
+                    {
+                        let q = self.queue.lock().unwrap();
+                        let sub =
+                            vk::SubmitInfo::default().command_buffers(std::slice::from_ref(&cmd));
+                        self.device
+                            .queue_submit(*q, std::slice::from_ref(&sub), tr.fence)
+                            .map_err(|e| e.to_string())?;
+                    }
+                    self.device
+                        .wait_for_fences(std::slice::from_ref(&tr.fence), true, u64::MAX)
+                        .map_err(|e| e.to_string())?;
+                }
+                start = end;
+            }
+            Ok(())
+        })();
+
+        // Release staging buffer after scene load so idle RSS/VRAM stays low
+        if let Some(old) = tr.staging.take() {
+            self.destroy_buffer(old);
+        }
+        if let Err(e) = upload_res {
+            for created in images {
+                self.destroy_image(created);
+            }
+            return Err(e);
+        }
+        Ok(images)
     }
 
     fn get_layer_pipeline(&self, spec_key: u8) -> Result<vk::Pipeline, String> {
@@ -868,10 +966,7 @@ impl Renderer {
 
     pub fn load(&self, mut scene: Scene) -> Result<Loaded, String> {
         let raw_images = std::mem::take(&mut scene.images);
-        let mut images = Vec::with_capacity(raw_images.len());
-        for im in &raw_images {
-            images.push(self.upload_image(&im.levels)?);
-        }
+        let images = self.upload_images(&raw_images)?;
 
         let mut blocks = Vec::with_capacity(scene.draws.len());
         let mut is_layer = Vec::with_capacity(scene.draws.len());
@@ -948,11 +1043,7 @@ impl Renderer {
             let _ = unsafe { self.device.free_descriptor_sets(*pool, &sets) };
         }
         for im in loaded.images {
-            unsafe {
-                self.device.destroy_image_view(im.view, None);
-                self.device.destroy_image(im.handle, None);
-                self.device.free_memory(im.mem, None);
-            }
+            self.destroy_image(im);
         }
     }
 
@@ -1067,19 +1158,20 @@ impl Renderer {
         }
 
         // Submit draw, invoke Wayland frame/feedback/flush, then present atomically
+        let render_done = screen.render_done[img_idx as usize];
         let wait_stages = [vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT];
         let sub = vk::SubmitInfo::default()
             .wait_semaphores(std::slice::from_ref(&frame.img_avail))
             .wait_dst_stage_mask(&wait_stages)
             .command_buffers(std::slice::from_ref(&cmd))
-            .signal_semaphores(std::slice::from_ref(&frame.render_done));
+            .signal_semaphores(std::slice::from_ref(&render_done));
 
         let present_res = {
             let q = self.queue.lock().unwrap();
             unsafe { self.device.queue_submit(*q, std::slice::from_ref(&sub), fence) }?;
             before_present();
             let present_info = vk::PresentInfoKHR::default()
-                .wait_semaphores(std::slice::from_ref(&frame.render_done))
+                .wait_semaphores(std::slice::from_ref(&render_done))
                 .swapchains(std::slice::from_ref(&screen.swapchain))
                 .image_indices(std::slice::from_ref(&img_idx));
             unsafe { self.swapchain_ext.queue_present(*q, &present_info) }

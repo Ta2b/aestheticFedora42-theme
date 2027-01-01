@@ -26,6 +26,13 @@ const quiet = p => p.catch(() => null); // an app that does not answer, or answe
 const readFile = f => new Promise(ok => Gio.File.new_for_path(f).load_contents_async(null, (o, r) => { try { ok(new TextDecoder().decode(o.load_contents_finish(r)[1])); } catch { ok(''); } }));
 const appOf = id => Shell.AppSystem.get_default().lookup_app(`${id}.desktop`);
 let known = []; // the lock screen turns the extension off, and most apps only introduce themselves once
+const iconThemes = new Map();
+function themeFor(folder) {
+    const k = folder || '';
+    let t = iconThemes.get(k);
+    if (!t) { t = new St.IconTheme(); if (folder) t.append_search_path(folder); iconThemes.set(k, t); }
+    return t;
+}
 
 /** The icon an app offers, and its menu. */
 class Item {
@@ -62,7 +69,7 @@ class Item {
     named(n) {
         if (!n) return null;
         if (n.startsWith('/')) return GLib.file_test(n, GLib.FileTest.EXISTS) ? new Gio.FileIcon({file: Gio.File.new_for_path(n)}) : null;
-        const folder = this.get('IconThemePath'), theme = new St.IconTheme(); if (folder) theme.append_search_path(folder);
+        const folder = this.get('IconThemePath'), theme = themeFor(folder);
         const file = theme.lookup_icon(n, SIZE * density(), St.IconLookupFlags.FORCE_SIZE)?.get_filename();
         return !file ? null : folder && file.startsWith(folder) ? new Gio.FileIcon({file: Gio.File.new_for_path(file)}) : new Gio.ThemedIcon({name: n});
     }

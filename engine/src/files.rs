@@ -12,7 +12,6 @@ use std::{
 struct Entry {
     fold: String,
     path: PathBuf,
-    date: u64,
 }
 
 /// List read again at most once a minute, and only when searching.
@@ -106,6 +105,9 @@ fn scan_dir(root: PathBuf, cap: usize) -> Vec<Entry> {
         && o.len() < cap
     {
         for f in fs::read_dir(&d).into_iter().flatten().flatten() {
+            if o.len() >= cap {
+                break;
+            }
             let n = f.file_name().to_string_lossy().into_owned();
             if n.starts_with('.') || SKIP_DIRS.contains(&n.as_str()) {
                 continue;
@@ -114,16 +116,9 @@ fn scan_dir(root: PathBuf, cap: usize) -> Vec<Entry> {
             if level < 2 && ftype.as_ref().is_ok_and(|t| t.is_dir()) {
                 queue.push_back((f.path(), level + 1));
             }
-            // Use DirEntry::metadata() (reuses cached d_type/stat where supported, avoids extra path lookup)
-            let mtime = f
-                .metadata()
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map_or(0, |d| d.as_secs());
+            // Defer metadata()/lstat until search matches to avoid thousands of NFS stat RPCs
             o.push(Entry {
                 fold: fold(&n),
-                date: mtime,
                 path: f.path(),
             });
         }
@@ -163,20 +158,33 @@ impl Index {
             self.files = files();
             self.read_at = Some(Instant::now());
         }
-        let mut r: Vec<_> = self
+        let mut matches: Vec<_> = self
             .files
             .iter()
             .filter_map(|f| {
                 let s = score(&f.fold, &q);
-                (s < 3).then_some((s, Reverse(f.date), &f.path))
+                (s < 3).then_some((s, &f.path))
             })
             .collect();
-        r.sort();
-        r.iter()
-            .filter(|x| x.2.exists())
-            .take(max)
-            .map(|x| details(x.2))
-            .collect()
+        // Bound stat calls on broad 2-letter queries while keeping best score buckets first
+        if matches.len() > 256 {
+            matches.select_nth_unstable_by_key(255, |x| x.0);
+            matches.truncate(256);
+        }
+        let mut r: Vec<_> = matches
+            .into_iter()
+            .filter_map(|(s, p)| {
+                let m = fs::metadata(p).ok()?;
+                let mtime = m
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_secs());
+                Some((s, Reverse(mtime), p))
+            })
+            .collect();
+        r.sort_unstable();
+        r.into_iter().take(max).map(|x| details(x.2)).collect()
     }
 }
 
@@ -196,7 +204,10 @@ pub fn recent(n: usize) -> Value {
                     &a("href")?
                         .strip_prefix("file://")?
                         .replace("&amp;", "&")
-                        .replace("&apos;", "'"),
+                        .replace("&apos;", "'")
+                        .replace("&quot;", "\"")
+                        .replace("&lt;", "<")
+                        .replace("&gt;", ">"),
                 ),
             ))
         })

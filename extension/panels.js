@@ -81,10 +81,10 @@ export function* controls(b, watch) {
         const c = button('', null, () => state.pick(id), {width: lF, height: hF, accessible_name: state.catalogue.wallpapers[id].title}), [x, y] = place(n); c.set_position(x, y); return c;
     }), chosen); yield;
     const scroller = new St.ScrollView({child: stack({}, sheet), hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.EXTERNAL, width: INNER + 2 * RING, x: -RING, y: -RING}), frame = canvas({width: INNER, height: heightOf(2)}, scroller); // the ring around the chosen wallpaper overflows a little
-    const dF = () => { setText(ti, state.details.title); setText(inf, state.details.info); const [x, y] = place(shelf.indexOf(state.wallpaper)); chosen.set_position(x - RING, y - RING); };
+    const dF = () => { setText(ti, state.details.title); setText(inf, state.details.info); const [x, y] = place(Math.max(0, shelf.indexOf(state.wallpaper))); chosen.set_position(x - RING, y - RING); };
     watch(state, 'wallpaper', () => { dF(); dS3(); }); dF();
     const adj = scroller.vadjustment; // open on the current wallpaper
-    const revealChosen = () => { adj.value = Math.max(0, Math.min(adj.upper - adj.page_size, place(shelf.indexOf(state.wallpaper))[1] - (adj.page_size - hF) / 2)); };
+    const revealChosen = () => { adj.value = Math.max(0, Math.min(adj.upper - adj.page_size, place(Math.max(0, shelf.indexOf(state.wallpaper)))[1] - (adj.page_size - hF) / 2)); };
     adj.connect('changed', revealChosen);
     column.add_child(frame); yield;
 

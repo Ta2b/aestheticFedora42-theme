@@ -119,7 +119,7 @@ const clean = s => String(s ?? '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>
 export class Notifs extends Service {
     constructor(state) {
         super();
-        this.state = state; this.queue = []; this.received = 0; this.tray = Main.messageTray; this.sources = new Set();
+        this.state = state; this.queue = []; this.received = 0; this.tray = Main.messageTray; this.sources = new Set(); this.expirations = new Set();
         this.tray.bannerBlocked = true;
         this.tray.connectObject('source-added', (_, s) => this.source(s), 'source-removed', (_, s) => { s.disconnectObject(this); this.sources.delete(s); this.change(); }, this);
         for (const s of this.tray.getSources()) this.source(s);
@@ -127,7 +127,7 @@ export class Notifs extends Service {
         this.listener = state.connect('mode', () => { if (state.mode === 'idle' && this.queue.length) this.nextDelay.after(350); });
         this.panelListener = state.connect('panel', () => { if (state.panel === 'hist') this.markSeen(); });
     }
-    destroy() { this.nextDelay.stop(); this.state.disconnect(this.listener); this.state.disconnect(this.panelListener); for (const s of this.sources) s.disconnectObject(this); this.tray.disconnectObject(this); this.tray.bannerBlocked = false; super.destroy(); }
+    destroy() { this.nextDelay.stop(); for (const id of this.expirations) GLib.source_remove(id); this.expirations.clear(); this.state.disconnect(this.listener); this.state.disconnect(this.panelListener); for (const s of this.sources) s.disconnectObject(this); this.tray.disconnectObject(this); this.tray.bannerBlocked = false; super.destroy(); }
     source(s) {
         if (this.sources.has(s)) return;
         this.sources.add(s);
@@ -152,7 +152,11 @@ export class Notifs extends Service {
         const n = this.queue.shift(), app = n.source.title;
         n.playSound();
         this.state.notify(clean(n.title) || app, clean(n.body) || app, 'bell', {gicon: n.gicon ?? n.source.icon, n, duration: n.urgency === MessageTray.Urgency.CRITICAL ? 9000 : 4500});
-        if (n.isTransient) n.destroy(MessageTray.NotificationDestroyedReason.EXPIRED);
+        // Defer transient expiry out of synchronous addNotification() so GNOME does not access a disposed Source
+        if (n.isTransient) {
+            const id = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => { this.expirations.delete(id); try { n.destroy(MessageTray.NotificationDestroyedReason.EXPIRED); } catch {} return GLib.SOURCE_REMOVE; });
+            this.expirations.add(id);
+        }
     }
     details(n) { return {title: clean(n.title), text: clean(n.body), gicon: n.gicon ?? n.source.icon, app: n.source.title, date: new Date(n.datetime.to_unix() * 1000)}; }
     activate(n) { this.received = Math.max(0, this.received - 1); if (n && this.list.includes(n)) n.activate(); this.change(); }

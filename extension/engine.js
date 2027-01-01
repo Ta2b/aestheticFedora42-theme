@@ -8,7 +8,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {Delay, density, lastTouch, upload} from './widgets.js';
 
-const DRIVERS = '/usr/share/vulkan/icd.d';
+const DRIVERS = '/usr/share/vulkan/icd.d', MAX_SHEETS = 32;
 const exists = f => GLib.file_test(f, GLib.FileTest.EXISTS);
 
 export class Engine extends EventEmitter {
@@ -67,7 +67,8 @@ export class Engine extends EventEmitter {
     images(cells, l, h, radius) {
         const e = density(), w = Math.ceil(l * e - 1e-3), k = Math.ceil(h * e - 1e-3), c = cells.map(([id, ...v]) => [id, ...v.map(x => x * e)]), key = JSON.stringify([w, k, radius, c]);
         let i = this.sheets.get(key);
-        if (!i) {
+        if (i) { this.sheets.delete(key); this.sheets.set(key, i); } else {
+            if (this.sheets.size >= MAX_SHEETS) this.sheets.delete(this.sheets.keys().next().value);
             this.sheets.set(key, i = St.ImageContent.new_with_preferred_size(l, h));
             this.ask({o: 'images', w, h: k, r: radius * e, c}).then(f => {
                 if (!f || this.ended) { this.sheets.delete(key); return; } // the companion is not there: ask again next time it opens

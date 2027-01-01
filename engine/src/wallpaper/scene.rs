@@ -2,7 +2,7 @@
 //! Image decoding uses runtime-dispatched AVX2/SSSE3 SIMD for premultiplication and mipmaps.
 use crate::simd;
 use serde_json::Value;
-use std::{f64::consts::PI, path::Path};
+use std::{f64::consts::PI, path::Path, sync::OnceLock};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {
@@ -68,7 +68,23 @@ pub struct Scene {
 }
 
 fn details(id: &str) -> Option<Value> {
-    let f = crate::folder_of(id).join("wallpapers.json");
+    let dir = crate::folder_of(id);
+    if dir == crate::assets() {
+        static BUILTIN: OnceLock<Option<Value>> = OnceLock::new();
+        let root = BUILTIN.get_or_init(|| {
+            let f = crate::assets().join("wallpapers.json");
+            std::fs::read(&f)
+                .ok()
+                .and_then(|b| serde_json::from_slice(&b).ok())
+                .or_else(|| {
+                    eprintln!("wallpaper: cannot read {}", f.display());
+                    None
+                })
+        });
+        let v = root.as_ref()?.get("wallpapers")?.get(id)?;
+        return Some(v.clone());
+    }
+    let f = dir.join("wallpapers.json");
     let mut c: Value = std::fs::read(&f)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())

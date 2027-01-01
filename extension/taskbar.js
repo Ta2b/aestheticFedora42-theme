@@ -35,7 +35,7 @@ class Task {
         // the icon arrives with a bounce
         this.i.opacity = 0; this.i.translation_y = 6; animate(this.i, {opacity: 255}, 200, SMOOTH); animate(this.i, {translation_y: -7}, 260, SMOOTH, {onComplete: () => animate(this.i, {translation_y: 0}, 220, Clutter.AnimationMode.EASE_OUT_BOUNCE)});
     }
-    destroy() { this.app.disconnectObject(this); this.a.destroy(); }
+    destroy() { this.destroyed = true; this.app.disconnectObject(this); this.a.destroy(); }
     get openWindows() { return windows(this.app); }
     get isRunning() { return this.app.state !== Shell.AppState.STOPPED && this.openWindows.length > 0; }
     get active() { return this.openWindows.some(w => w.has_focus()); }
@@ -45,7 +45,7 @@ class Task {
         if (side) { this.t.set_position(state.pos === 'right' ? CELL - 1.5 : -1, m); this.t.set_size(2.5, CELL - 2 * m); } else { this.t.set_position(m, CELL - 2.5); this.t.set_size(CELL - 2 * m, 2.5); }
         animate(this.t, {opacity: a ? 255 : this.isRunning ? 128 : 0}, 180, SMOOTH);
     }
-    state() { if (this.active) this.alert = false; if (!this.b.hover) this.f.opacity = this.alert ? 71 : 0; this.underline(); }
+    state() { if (this.destroyed || this.taskbar.destroyed) return; if (this.active) this.alert = false; if (!this.b.hover) this.f.opacity = this.alert ? 71 : 0; this.underline(); }
     onClick(n) {
         const {taskbar, app} = this, l = this.openWindows;
         if (n === 3) return taskbar.menuOf(this);
@@ -95,7 +95,7 @@ class Preview extends Bubble {
         this.task = t;
         const {side} = this.taskbar.state, lv = n > 3 ? 168 : 216, hv = Math.round(lv * 9 / 16), H = 26 + hv;
         const views = l.map(w => {
-            const f = w.get_frame_rect(), src = w.get_compositor_private(), k = Math.min(lv / f.width, hv / f.height), cl = src ? new Clutter.Clone({source: src, reactive: false}) : null;
+            const f = w.get_frame_rect(), src = w.get_compositor_private(), k = Math.min(lv / Math.max(1, f.width), hv / Math.max(1, f.height)), cl = src ? new Clutter.Clone({source: src, reactive: false}) : null;
             const frame = canvas({style_class: 'preview', y: 26, width: lv, height: hv, clip_to_allocation: true}), contour = new St.Widget({style_class: 'outline', y: 26, width: lv, height: hv, visible: false});
             if (cl) { // without the shadow the window draws around itself
                 const o = w.get_buffer_rect(); cl.set_scale(k, k);
@@ -163,6 +163,7 @@ export class Taskbar {
         this.syncTasks(true); this.reshape(true); this.dock.visible = !state.fullscreen; this.syncDesk(true);
     }
     destroy() {
+        this.destroyed = true;
         for (const o of [Shell.AppSystem.get_default(), AppFavorites.getAppFavorites(), global.display]) o.disconnectObject(this);
         this.focus?.disconnectObject(this); this.preview.close(); this.menu.close();
         for (const t of this.tasks.values()) t.destroy();
@@ -183,10 +184,11 @@ export class Taskbar {
         });
         if (!instant) this.reshape();
     }
-    activateNth(n) { const t = [...this.tasks.values()].sort((a, b) => this.row.get_children().indexOf(a.a) - this.row.get_children().indexOf(b.a))[n - 1]; t?.onClick(1); }
+    activateNth(n) { const ch = this.row.get_children(), t = [...this.tasks.values()].sort((a, b) => ch.indexOf(a.a) - ch.indexOf(b.a))[n - 1]; t?.onClick(1); }
 
     // ---- shape ----
     reshape(instant) {
+        if (this.destroyed) return;
         const {W, H} = this.b, {pos, max} = this.state, {side} = this, ms = instant ? 0 : 550;
         const len = Math.round((side ? this.row.get_preferred_height(-1)[1] : this.row.get_preferred_width(-1)[1]) + 26); // the icons, plus 13 on each side
         const m = L => pix((L - len) / 2);

@@ -176,7 +176,8 @@ void fx_flash(vec4 a, vec4 r, vec2 p, vec3 q, inout vec3 add) {
 // ---- sampling modes ----
 vec4 fx_grid(vec4 a, vec4 r, vec2 p) {
     float y0 = a.y, C = a.z, ph = fract(t * a.w), y = p.y * 100.0;
-    float m = smoothstep(r.y - 0.15, r.y + 0.15, p.y * 100.0);
+    float m = smoothstep(r.y - 0.15, r.y + 0.15, y);
+    if (m <= 0.0) return sampleImg(p);
     float z = 1.0 / max(y - y0, 1.0);
     float ya = y0 + 1.0 / (z + C * ph);
     float yb = y0 + 1.0 / max(z + C * (ph - 1.0), 0.0166);
@@ -186,7 +187,8 @@ vec4 fx_grid(vec4 a, vec4 r, vec2 p) {
     float w = ph;
     if (yb > 100.0) w = 0.0;
     if (ya < r.y + 0.3) w = 1.0;
-    return mix(sampleImg(p), mix(ca, cb, w), m);
+    vec4 g = mix(ca, cb, w);
+    return m >= 1.0 ? g : mix(sampleImg(p), g, m);
 }
 vec4 fx_ribs(vec4 a, vec2 p) {
     float N = a.y, ix = floor(p.x * N);
@@ -222,15 +224,17 @@ void main() {
 
     vec4 c;
     if (SPEC_SAMPLING == 1) {
-        c = sampleImg(p);
+        bool hit = false;
         for (int i = 0; i < nfx; i++) {
-            if (int(fxA[i].x) == 16) { c = fx_grid(fxA[i], fxR[i], p); break; }
+            if (int(fxA[i].x) == 16) { c = fx_grid(fxA[i], fxR[i], p); hit = true; break; }
         }
+        if (!hit) c = sampleImg(p);
     } else if (SPEC_SAMPLING == 2) {
-        c = sampleImg(p);
+        bool hit = false;
         for (int i = 0; i < nfx; i++) {
-            if (int(fxA[i].x) == 17) { c = fx_ribs(fxA[i], p); break; }
+            if (int(fxA[i].x) == 17) { c = fx_ribs(fxA[i], p); hit = true; break; }
         }
+        if (!hit) c = sampleImg(p);
     } else if (SPEC_HAS_FLOW) {
         if (dot(V, V) > 1e-9) {
             float f1 = fract(t / uT), f2 = fract(t / uT + 0.5);

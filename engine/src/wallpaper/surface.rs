@@ -330,6 +330,7 @@ impl Wallpaper {
         let unlimited =
             self.opening.is_some() || (MAX_FPS.is_none() && self.moved_at.elapsed().as_secs_f64() < 0.7);
         let mut next: Option<Duration> = None;
+        let mut advanced = false;
         for i in 0..self.screens.len() {
             let e = &self.screens[i];
             if !e.ready || e.hidden || e.configured.0 == 0 || !(alive || e.dirty) {
@@ -346,13 +347,15 @@ impl Wallpaper {
                 next = Some(next.map_or(r, |s| s.min(r)));
                 continue;
             }
-            self.advance(e.refresh);
+            if !advanced {
+                self.advance(e.refresh);
+                advanced = true;
+            }
             self.draw(i);
         }
-        if self
-            .opening
-            .is_some_and(|o| o.0 > REVEAL || self.screens.iter().all(|e| e.hidden))
-        {
+        if self.opening.is_some_and(|o| {
+            o.0 > REVEAL || (!self.screens.is_empty() && self.screens.iter().all(|e| e.hidden))
+        }) {
             self.opening = None;
             if self.scenes.len() > 1
                 && let Some(r) = &self.renderer
@@ -426,11 +429,21 @@ impl Wallpaper {
             Ok(()) => {
                 (e.ready, e.dirty, e.last) = (false, false, Instant::now());
             }
-            Err(vk::Result::ERROR_OUT_OF_DATE_KHR | vk::Result::SUBOPTIMAL_KHR) => {
+            Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
                 e.configured = (0, 0);
                 configure(c, e);
+                e.last = Instant::now();
             }
-            Err(_) => {
+            Err(vk::Result::SUBOPTIMAL_KHR) => {
+                // Frame was already presented with wl_surface.frame queued; reconfigure without
+                // bypassing frame pacing so repeated SUBOPTIMAL_KHR cannot spin at 100% CPU.
+                e.configured = (0, 0);
+                configure(c, e);
+                (e.ready, e.dirty, e.last) = (false, false, Instant::now());
+            }
+            Err(err) => {
+                eprintln!("wallpaper: draw error: {err}");
+                e.dirty = false;
                 e.last = Instant::now();
             }
         }

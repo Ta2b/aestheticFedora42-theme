@@ -39,6 +39,7 @@ class Desktop {
 
         // the base receives mouse and keyboard. It has no style: enabling it does not restyle the whole interface
         this.base = new Clutter.Actor({name: 'aesthetic', layout_manager: new Clutter.FixedLayout(), reactive: false, clip_to_allocation: true});
+        this.base.connect('destroy', () => { if (!this.destroyed) this.destroy(true); });
         this.skin = canvas({style_class: ''}); this.root = canvas(); this.skin.add_child(this.root); this.base.add_child(this.skin); // "skin" carries the style, "root" the pieces
         // Escape closes; so does Alt+Space, because GNOME keeps that shortcut for an active window
         this.base.connect('captured-event', (_, e) => {
@@ -61,7 +62,6 @@ class Desktop {
         state.connect('style', () => this.mount()); state.connect('pos', () => this.mount()); state.connect('catalogue', () => this.mount());
         this.terminalDelay = new Delay(() => { if (terminal.isOn()) terminal.dress(state.style).catch(e => logError(e, 'Aesthetic: terminal')); }); // once the new style is on screen
         state.connect('style', () => this.terminalDelay.after(150)); this.terminalDelay.after(5000);
-        state.connect('max', () => this.pauseDelay.after(700));
         this.desktop = new ShowDesktop();
         this.holdUnredirect(true); this.room = new Room(state); this.windows(); this.mount(); this.bindKeys(); this.gnome();
         this.veil = new Veil(state, lm._startingUp ? this.base : null);
@@ -117,8 +117,9 @@ class Desktop {
         this.recount();
     }
     recount() {
+        if (this.destroyed) return;
         this.laterId ||= global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
-            this.laterId = 0; if (!this.root) return GLib.SOURCE_REMOVE;
+            this.laterId = 0; if (this.destroyed || !this.root) return GLib.SOURCE_REMOVE;
             const ws = global.workspace_manager.get_active_workspace(), p = Main.layoutManager.primaryIndex, fullscreen = new Set(), coveredMonitors = new Set();
             for (const w of ws.list_windows()) if (!w.minimized && !w.is_hidden() && w.window_type !== Meta.WindowType.DESKTOP) { if (w.fullscreen) fullscreen.add(w.get_monitor()); if (w.fullscreen || w.is_maximized()) coveredMonitors.add(w.get_monitor()); }
             this.covered = Main.layoutManager.monitors.every(m => coveredMonitors.has(m.index));
@@ -134,7 +135,7 @@ class Desktop {
     // ---- panel indicators: the school's own stay visible ----
     slot(max) { this.atBottom = max; this.arrange(); }
     arrange() {
-        if (!this.indicators || !this.frame || !this.taskbar?.slot) return;
+        if (this.destroyed || !this.indicators || !this.frame || !this.taskbar?.slot || !this.frame.slot?.child) return;
         const {present} = this.indicators, {slot: top} = this.frame, bottom = this.taskbar.slot, {side} = this.state;
         if (this.atBottom) this.indicators.put(bottom, side, side ? 14 : 17); else this.indicators.put(top.child.get_last_child(), false, 12);
         top.visible = present && !this.atBottom; bottom.visible = present && !!this.atBottom;
@@ -196,12 +197,14 @@ class Desktop {
         if (Main.overview.visible) { this.base.hide(); this.base.opacity = 0; }
     }
 
-    destroy() {
+    destroy(fromBaseDestroy = false) {
+        if (this.destroyed) return;
+        this.destroyed = true;
         const lm = Main.layoutManager, {base} = this; this.holdUnredirect(false); this.warmup.stop();
         for (const f of this.restores.reverse()) f();
         this.inj.clear(); Main.overview.disconnectObject(this); lm.disconnectObject(this); global.display.disconnectObject(this); global.workspace_manager.disconnectObject(this);
         for (const a of global.get_window_actors()) a.meta_window?.disconnectObject(this);
-        this.room.destroy(); if (this.laterId) global.compositor.get_laters().remove(this.laterId);
+        this.room.destroy(); if (this.laterId) { global.compositor.get_laters().remove(this.laterId); this.laterId = 0; }
         this.pauseDelay.stop(); this.terminalDelay.stop();
         if (this.grab) { Main.popModal(this.grab); this.grab = null; }
         this.veil.lift(0); this.unmount();
@@ -209,7 +212,7 @@ class Desktop {
         this.engine.destroy();
         for (const s of ['sound', 'music', 'network', 'bt', 'power', 'brightness', 'notifs']) this[s].destroy();
         this.state.destroy(); forget();
-        this.root = this.skin = this.base = null; base.destroy();
+        this.root = this.skin = this.base = null; if (!fromBaseDestroy) base?.destroy();
         lm.trackChrome(lm.panelBox, {affectsStruts: true, trackFullscreen: true}); lm.panelBox.show();
         this.settings = null;
     }

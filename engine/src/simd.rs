@@ -73,7 +73,6 @@ unsafe fn premultiply_rgba_avx2(pixels: &mut [u8]) {
     let len = pixels.len();
     let mut ptr = pixels.as_mut_ptr();
     let end = unsafe { ptr.add(len) };
-    let end64 = if len >= 64 { unsafe { ptr.add(len - 64) } } else { ptr };
 
     let zero = _mm256_setzero_si256();
     let bias = _mm256_set1_epi16(128);
@@ -83,7 +82,7 @@ unsafe fn premultiply_rgba_avx2(pixels: &mut [u8]) {
     );
     let alpha_mask = _mm256_set1_epi32(0xFF00_0000u32 as i32);
 
-    while len >= 64 && ptr <= end64 {
+    while unsafe { end.offset_from(ptr) } >= 64 {
         let p0 = unsafe { _mm256_loadu_si256(ptr as *const __m256i) };
         let p1 = unsafe { _mm256_loadu_si256(ptr.add(32) as *const __m256i) };
         let r0 = unsafe { premul_block_32(p0, zero, bias, shuf_a, alpha_mask) };
@@ -94,7 +93,7 @@ unsafe fn premultiply_rgba_avx2(pixels: &mut [u8]) {
             ptr = ptr.add(64);
         }
     }
-    if unsafe { ptr.add(32) } <= end {
+    if unsafe { end.offset_from(ptr) } >= 32 {
         let p0 = unsafe { _mm256_loadu_si256(ptr as *const __m256i) };
         let r0 = unsafe { premul_block_32(p0, zero, bias, shuf_a, alpha_mask) };
         unsafe {
@@ -420,15 +419,14 @@ mod tests {
                 base.extend_from_slice(&[c, c.wrapping_mul(3), 255 - c, a]);
             }
         }
-        // Test unaligned/odd tail lengths too
-        for extra in [0usize, 4, 8, 12, 20, 32, 36] {
-            let n = base.len().min(4096) + extra;
+        // Test short buffers (< 32 B) and unaligned/odd tail lengths
+        for n in [0usize, 4, 8, 12, 16, 20, 28, 32, 36, 60, 64, 68, 80, 4096, 4100, 4108, 4128] {
             let mut want = base[..n].to_vec();
             let mut got = base[..n].to_vec();
             premultiply_rgba_scalar(&mut want);
             premultiply_rgba_in_place(&mut got);
             for (i, (w, g)) in want.iter().zip(&got).enumerate() {
-                assert!(w.abs_diff(*g) <= 1, "mismatch at {i}: want={w}, got={g}");
+                assert!(w.abs_diff(*g) <= 1, "len={n} mismatch at {i}: want={w}, got={g}");
             }
         }
     }
