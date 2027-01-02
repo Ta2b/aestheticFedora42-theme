@@ -114,7 +114,31 @@ export class Brightness extends Service {
     set(v) { if (this.e) this.e.value = Math.max(.05, Math.min(1, v)); }
 }
 
-const clean = s => String(s ?? '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+const HTML_ENTITIES = {
+    lt: '<', gt: '>', quot: '"', apos: "'", amp: '&', nbsp: ' ',
+    eacute: 'é', egrave: 'è', ecirc: 'ê', euml: 'ë',
+    agrave: 'à', acirc: 'â', ccedil: 'ç',
+    icirc: 'î', iuml: 'ï', ocirc: 'ô',
+    ugrave: 'ù', ucirc: 'û', uuml: 'ü',
+    Eacute: 'É', Egrave: 'È', Ecirc: 'Ê', Agrave: 'À', Ccedil: 'Ç', Ocirc: 'Ô',
+    laquo: '«', raquo: '»', mdash: '—', ndash: '–', hellip: '…',
+    rsquo: '’', lsquo: '‘', euro: '€', deg: '°',
+};
+const clean = s => String(s ?? '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/?(?:b|i|u|a|span|font|p|img)(?:\s+[^>]*)?>/gi, m =>
+        /^<(?:a|img|span|font|p)\s/i.test(m) && !m.includes('=') ? m : ''
+    )
+    .replace(/&#[xX]([0-9a-fA-F]+);|&#(\d+);|&([a-zA-Z]+);/g, (all, hex, dec, name) => {
+        if (hex || dec) {
+            const cp = parseInt(hex ?? dec, hex ? 16 : 10);
+            return cp >= 0 && cp <= 0x10FFFF ? String.fromCodePoint(cp) : all;
+        }
+        return HTML_ENTITIES[name] ?? all;
+    })
+    .normalize('NFC')
+    .replace(/\s+/g, ' ')
+    .trim();
 /** GNOME keeps the notifications; the notch shows them one by one instead of its banners. */
 export class Notifs extends Service {
     constructor(state) {

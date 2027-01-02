@@ -112,7 +112,7 @@ class Desktop {
             w.connectObject('shown', f, 'notify::maximized-horizontally', f, 'notify::maximized-vertically', f, 'notify::minimized', f, 'notify::fullscreen', f, 'workspace-changed', f, 'unmanaged', f, this);
         };
         for (const a of global.get_window_actors()) follow(a.meta_window);
-        global.display.connectObject('window-created', (_, w) => { follow(w); f(); }, 'in-fullscreen-changed', f, 'window-entered-monitor', f, this);
+        global.display.connectObject('window-created', (_, w) => { follow(w); f(); }, 'in-fullscreen-changed', f, 'window-entered-monitor', f, 'notify::focus-window', f, this);
         global.workspace_manager.connectObject('active-workspace-changed', f, this);
         this.recount();
     }
@@ -120,11 +120,19 @@ class Desktop {
         if (this.destroyed) return;
         this.laterId ||= global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
             this.laterId = 0; if (this.destroyed || !this.root) return GLib.SOURCE_REMOVE;
-            const ws = global.workspace_manager.get_active_workspace(), p = Main.layoutManager.primaryIndex, fullscreen = new Set(), coveredMonitors = new Set();
-            for (const w of ws.list_windows()) if (!w.minimized && !w.is_hidden() && w.window_type !== Meta.WindowType.DESKTOP) { if (w.fullscreen) fullscreen.add(w.get_monitor()); if (w.fullscreen || w.is_maximized()) coveredMonitors.add(w.get_monitor()); }
+            const ws = global.workspace_manager.get_active_workspace(), p = Main.layoutManager.primaryIndex, focus = global.display.focus_window, fullscreen = new Set(), coveredMonitors = new Set();
+            const focusFs = Boolean(focus && !focus.minimized && !focus.is_hidden() && focus.fullscreen && focus.window_type !== Meta.WindowType.DESKTOP);
+            const primaryFs = focusFs && focus.get_monitor() === p;
+            let uiMax = primaryFs;
+            for (const w of ws.list_windows()) if (!w.minimized && !w.is_hidden() && w.window_type !== Meta.WindowType.DESKTOP) {
+                const m = w.get_monitor();
+                if (w === focus && focusFs) fullscreen.add(m);
+                if (w.fullscreen || w.is_maximized()) coveredMonitors.add(m);
+                if (m === p && w.is_maximized()) uiMax = true;
+            }
             this.covered = Main.layoutManager.monitors.every(m => coveredMonitors.has(m.index));
             this.holdUnredirect(!Main.layoutManager.monitors.every(m => fullscreen.has(m.index)));
-            this.state.setMaximized(coveredMonitors.has(p), fullscreen.has(p)); this.taskbar?.syncDesk(); this.pauseDelay.after(this.covered ? 700 : 0);
+            this.state.setMaximized(uiMax, primaryFs); this.taskbar?.syncDesk(); this.pauseDelay.after(this.covered ? 700 : 0);
             return GLib.SOURCE_REMOVE;
         });
     }
